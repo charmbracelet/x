@@ -59,7 +59,7 @@ func hardwrap(m Method, s string, limit int, preserveSpace bool) string {
 			cluster, width = FirstGraphemeCluster(b[i:], m)
 			i += len(cluster)
 
-			if curWidth+width > limit {
+			if curWidth > 0 && curWidth+width > limit {
 				addNewline()
 			}
 			if !preserveSpace && curWidth == 0 && len(cluster) <= 4 {
@@ -411,7 +411,7 @@ func wrap(m Method, s string, limit int, breakpoints string) string {
 
 				breakIfFull()
 
-				if wordLen == limit {
+				if wordLen >= limit {
 					// Hardwrap the word if it's too long
 					addWord()
 				}
@@ -452,7 +452,7 @@ func wrap(m Method, s string, limit int, breakpoints string) string {
 				wordStart = r != '-'
 			default:
 				wordStart = wordStart && !isAlphanumeric(r)
-				if curWidth == limit {
+				if curWidth >= limit {
 					addNewline()
 				}
 
@@ -461,7 +461,7 @@ func wrap(m Method, s string, limit int, breakpoints string) string {
 
 				breakIfFull()
 
-				if wordLen == limit {
+				if wordLen >= limit {
 					// Hardwrap the word if it's too long
 					addWord()
 				}
