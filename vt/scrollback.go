@@ -19,6 +19,7 @@ type Scrollback struct {
 	lines    []uv.Line
 	head     int
 	maxLines int
+	sink     func(uv.Line)
 }
 
 // NewScrollback creates a new scrollback buffer with the given maximum number of lines.
@@ -54,6 +55,11 @@ func (s *Scrollback) pushRow(line uv.Line, used int) {
 		n--
 	}
 
+	if s.sink != nil {
+		s.sink(line[:n])
+		return
+	}
+
 	if len(s.lines) < s.maxLines {
 		s.lines = append(s.lines, slices.Clone(line[:n]))
 		return
@@ -73,6 +79,16 @@ func (s *Scrollback) pushRow(line uv.Line, used int) {
 	s.head++
 	if s.head == len(s.lines) {
 		s.head = 0
+	}
+}
+
+// SetSink makes Push hand each line to fn instead of keeping a copy of it,
+// for a caller that stores scrolled-off lines its own way. fn gets the line
+// without its trailing blank cells, and may only read it during the call: the
+// cells are the screen's. A nil fn keeps lines in the buffer again.
+func (s *Scrollback) SetSink(fn func(uv.Line)) {
+	if s != nil {
+		s.sink = fn
 	}
 }
 
