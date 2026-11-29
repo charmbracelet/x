@@ -55,8 +55,8 @@ func TestConnectionRoutesServerMessages(t *testing.T) {
 	if got := string(call(`{"jsonrpc":"2.0","id":0,"method":"workspace/configuration","params":{}}`)); got != `["cfg"]` {
 		t.Fatalf("id 0 request answered with %s, want the handler's result", got)
 	}
-	// A request without params reaches its handler with nil params.
-	if got := string(call(`{"jsonrpc":"2.0","id":1,"method":"shutdown"}`)); got != `""` {
+	// A request without params reaches its handler with null params.
+	if got := string(call(`{"jsonrpc":"2.0","id":1,"method":"shutdown"}`)); got != `"null"` {
 		t.Fatalf("request without params answered with %s", got)
 	}
 	// A notification without params reaches its handler instead of panicking.
@@ -65,8 +65,8 @@ func TestConnectionRoutesServerMessages(t *testing.T) {
 	}
 	select {
 	case params := <-gotParams:
-		if params != nil {
-			t.Fatalf("got params %s, want nil", params)
+		if string(params) != "null" {
+			t.Fatalf("got params %s, want null", params)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("notification handler was not called")

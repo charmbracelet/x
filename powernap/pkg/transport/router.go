@@ -57,8 +57,8 @@ func (r *Router) Route(ctx context.Context, req *jsonrpc2.Request) (any, error) 
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	// A request may carry params: null or none at all.
-	var params json.RawMessage
+	// Handlers get null params when the message has none.
+	params := json.RawMessage("null")
 	if req.Params != nil {
 		params = *req.Params
 	}
