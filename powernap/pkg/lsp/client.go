@@ -866,7 +866,7 @@ func (c *processCloser) Close() error {
 			errs = append(errs, err)
 		case <-timeout:
 			errs = append(errs, c.cmd.Process.Kill())
-			<-done
+			<-done //nolint:errcheck // Wait after Kill only reports the kill.
 		}
 
 		c.closeErr = errors.Join(errs...)

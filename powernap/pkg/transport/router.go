@@ -63,7 +63,7 @@ func (r *Router) Route(ctx context.Context, req *jsonrpc2.Request) (any, error) 
 		params = *req.Params
 	}
 
-	// An ID of 0 is a valid request ID, so ask the request, not the ID.
+	// jsonrpc2's zero ID is 0, so only Notif marks a notification.
 	if req.Notif {
 		if handler, ok := r.notificationHandlers[req.Method]; ok {
 			handler(ctx, req.Method, params)
