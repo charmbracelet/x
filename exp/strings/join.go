@@ -7,6 +7,7 @@ package strings
 // in use here.
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -103,12 +104,14 @@ func spokenLangJoin(words []string, language Language, oxfordComma bool) string 
 	conjunction := language.conjunction() + " "
 	separator := language.separator()
 
+	// Drop empty words first so that their positions don't affect which
+	// word gets the separator or the conjunction.
+	words = slices.DeleteFunc(slices.Clone(words), func(word string) bool {
+		return word == ""
+	})
+
 	b := strings.Builder{}
 	for i, word := range words {
-		if word == "" {
-			continue
-		}
-
 		if i == 0 {
 			b.WriteString(word)
 			continue
