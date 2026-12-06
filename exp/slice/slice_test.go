@@ -500,3 +500,27 @@ func TestMapStringToInt(t *testing.T) {
 		t.Errorf("Expected %v, got %v", expected, result)
 	}
 }
+
+func TestMapStopsWhenConsumerStops(t *testing.T) {
+	seq := slices.Values([]string{"a", "ab", "abc", "abcd"})
+	calls := 0
+	mapped := slice.Map(seq, func(s string) int {
+		calls++
+		return len(s)
+	})
+
+	var result []int
+	for n := range mapped {
+		result = append(result, n)
+		if len(result) == 2 {
+			break
+		}
+	}
+
+	if expected := []int{1, 2}; !reflect.DeepEqual(result, expected) {
+		t.Errorf("Expected %v, got %v", expected, result)
+	}
+	if calls != 2 {
+		t.Errorf("Expected the mapping function to be called 2 times, got %d", calls)
+	}
+}
