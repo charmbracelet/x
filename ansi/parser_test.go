@@ -77,6 +77,21 @@ func testParser(d *testDispatcher) *Parser {
 	return p
 }
 
+func TestParserAdvanceUTF8(t *testing.T) {
+	const input = "é界🙂"
+	p := NewParser()
+	var got []rune
+	p.SetHandler(Handler{Print: func(r rune) {
+		got = append(got, r)
+	}})
+	for _, b := range []byte(input) {
+		p.Advance(b)
+	}
+	if !slices.Equal(got, []rune(input)) {
+		t.Fatalf("printed runes = %q, want %q", got, []rune(input))
+	}
+}
+
 func TestControlSequence(t *testing.T) {
 	cases := []testCase{
 		{
