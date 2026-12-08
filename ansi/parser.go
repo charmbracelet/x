@@ -1,6 +1,7 @@
 package ansi
 
 import (
+	"encoding/binary"
 	"unicode/utf8"
 	"unsafe"
 
@@ -108,7 +109,9 @@ func (p *Parser) Rune() rune {
 	if rw == -1 {
 		return utf8.RuneError
 	}
-	r, _ := utf8.DecodeRune((*[utf8.UTFMax]byte)(unsafe.Pointer(&p.cmd))[:rw])
+	var buf [utf8.UTFMax]byte
+	binary.LittleEndian.PutUint32(buf[:], uint32(p.cmd))
+	r, _ := utf8.DecodeRune(buf[:rw])
 	return r
 }
 
@@ -192,7 +195,6 @@ func (p *Parser) advanceUtf8(b byte) parser.Action {
 		return parser.CollectAction
 	}
 
-	// We have enough bytes to decode the rune using unsafe
 	if p.handler.Print != nil {
 		p.handler.Print(p.Rune())
 	}
