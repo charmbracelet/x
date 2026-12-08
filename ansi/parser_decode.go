@@ -66,8 +66,9 @@ const (
 //		input = input[n:]
 //	}
 //
-// Pass the same [Parser] across calls when a string ended by ST may be split;
-// without one, a 0x9C inside a UTF-8 rune split between calls may end it early.
+// Pass the same [Parser] across calls when an OSC, DCS, SOS, PM or APC string
+// may be split; without one, a 0x9C inside a UTF-8 rune split between calls may
+// end it early.
 //
 // This function treats the text as a sequence of grapheme clusters.
 func DecodeSequence[T string | []byte](b T, state byte, p *Parser) (seq T, width int, n int, newState byte) {
@@ -119,8 +120,9 @@ func DecodeSequence[T string | []byte](b T, state byte, p *Parser) (seq T, width
 //		input = input[n:]
 //	}
 //
-// Pass the same [Parser] across calls when a string ended by ST may be split;
-// without one, a 0x9C inside a UTF-8 rune split between calls may end it early.
+// Pass the same [Parser] across calls when an OSC, DCS, SOS, PM or APC string
+// may be split; without one, a 0x9C inside a UTF-8 rune split between calls may
+// end it early.
 //
 // This function treats the text as a sequence of wide characters and runes.
 func DecodeSequenceWc[T string | []byte](b T, state byte, p *Parser) (seq T, width int, n int, newState byte) {

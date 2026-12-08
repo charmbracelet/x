@@ -466,7 +466,7 @@ func TestDecodeSequenceStringSplitInRune(t *testing.T) {
 	}
 	inputs := []struct {
 		name, input, data string
-		intro             int // the decoder reads a DCS intro only whole
+		minSplit          int // first split offset; the decoder reads a DCS intro only whole
 	}{
 		{"osc", "\x1b]0;\u2733 hello\x9c", "0;\u2733 hello", 1},
 		{"dcs", "\x1bPq\u2733 hello\x9c", "\u2733 hello", 3},
@@ -474,7 +474,7 @@ func TestDecodeSequenceStringSplitInRune(t *testing.T) {
 	for name, decode := range decoders {
 		for _, in := range inputs {
 			input := []byte(in.input)
-			for split := in.intro; split < len(input); split++ {
+			for split := in.minSplit; split < len(input); split++ {
 				p := NewParser()
 				state := NormalState
 				var width int
