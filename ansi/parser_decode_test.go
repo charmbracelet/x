@@ -460,21 +460,36 @@ func TestDecodeSequenceParameterOverflowStreaming(t *testing.T) {
 }
 
 func TestDecodeSequenceStringSplitInRune(t *testing.T) {
-	input := []byte("\x1b]0;\u2733 hello\x9c")
-	for split := 1; split < len(input); split++ {
-		p := NewParser()
-		state := NormalState
-		var width int
-		for _, chunk := range [][]byte{input[:split], input[split:]} {
-			for len(chunk) > 0 {
-				_, w, n, newState := DecodeSequence(chunk, state, p)
-				width += w
-				state = newState
-				chunk = chunk[n:]
+	decoders := map[string]func([]byte, byte, *Parser) ([]byte, int, int, byte){
+		"DecodeSequence":   DecodeSequence[[]byte],
+		"DecodeSequenceWc": DecodeSequenceWc[[]byte],
+	}
+	inputs := []struct {
+		name, input, data string
+		intro             int // the decoder reads a DCS intro only whole
+	}{
+		{"osc", "\x1b]0;\u2733 hello\x9c", "0;\u2733 hello", 1},
+		{"dcs", "\x1bPq\u2733 hello\x9c", "\u2733 hello", 3},
+	}
+	for name, decode := range decoders {
+		for _, in := range inputs {
+			input := []byte(in.input)
+			for split := in.intro; split < len(input); split++ {
+				p := NewParser()
+				state := NormalState
+				var width int
+				for _, chunk := range [][]byte{input[:split], input[split:]} {
+					for len(chunk) > 0 {
+						_, w, n, newState := decode(chunk, state, p)
+						width += w
+						state = newState
+						chunk = chunk[n:]
+					}
+				}
+				if data := p.data[:p.dataLen]; state != NormalState || width != 0 || string(data) != in.data {
+					t.Errorf("%s %s split %d: state %d, width %d, data %q", name, in.name, split, state, width, data)
+				}
 			}
-		}
-		if data := p.data[:p.dataLen]; state != NormalState || width != 0 || string(data) != "0;\u2733 hello" {
-			t.Errorf("split %d: state %d, width %d, data %q", split, state, width, data)
 		}
 	}
 }

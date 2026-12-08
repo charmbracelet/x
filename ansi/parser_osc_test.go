@@ -100,6 +100,17 @@ func TestOscSequence(t *testing.T) {
 			input: "\x1b]0;caf\xe9\x9cZ",
 		},
 		{
+			// An ESC ends the string, so the lead before it doesn't carry into the next one.
+			name:  "incomplete_lead_then_st_8bit_in_next_string",
+			input: "\x1b]0;\xe2\x1b\\\x1b]\x9cX",
+			expected: []any{
+				[]byte("0;\xe2"),
+				Cmd('\\'),
+				[]byte(""),
+				'X',
+			},
+		},
+		{
 			name:  "exceed_max_buffer_size",
 			input: fmt.Sprintf("\x1b]52;s%s\x07", strings.Repeat("a", maxBufferSize)),
 			expected: []any{
