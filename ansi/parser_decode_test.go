@@ -104,6 +104,11 @@ func TestDecodeSequence(t *testing.T) {
 			expected: []expectedSequence{{seq: []byte("\x1b]11;ff/00/ff\x1b\\"), n: 15, cmd: 11, data: []byte("11;ff/00/ff")}},
 		},
 		{
+			name:     "set title OSC sequence with a 0x9C UTF-8 continuation byte",
+			input:    []byte("\x1b]0;\u2733 hello\x07"),
+			expected: []expectedSequence{{seq: []byte("\x1b]0;\u2733 hello\x07"), n: 14, cmd: 0, data: []byte("0;\u2733 hello")}},
+		},
+		{
 			name:  "set background OSC sequence with ST 8-bit terminator",
 			input: []byte("\x1b]11;ff/00/ff\x9c\x1baa\x8fa"),
 			expected: []expectedSequence{

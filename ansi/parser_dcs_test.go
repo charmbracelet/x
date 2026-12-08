@@ -23,6 +23,18 @@ func TestDcsSequence(t *testing.T) {
 			},
 		},
 		{
+			name:  "utf8_continuation_st_byte",
+			input: "\x1bPq\u2733\x1b\\",
+			expected: []any{
+				dcsSequence{
+					Cmd:    'q',
+					Params: Params{},
+					Data:   []byte("\u2733"),
+				},
+				Cmd('\\'),
+			},
+		},
+		{
 			name:  "reset",
 			input: "\x1b[3;1\x1bP1$tx\x9c",
 			expected: []any{

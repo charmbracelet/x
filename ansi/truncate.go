@@ -89,6 +89,9 @@ func truncate(m Method, s string, length int, tail string) string {
 	// collect ANSI escape codes until we reach the end of string.
 	for i < len(s) {
 		state, action := parser.Table.Transition(pstate, s[i])
+		if action == parser.DispatchAction && stInRune(s, i) {
+			state, action = pstate, parser.PutAction
+		}
 		if state == parser.Utf8State {
 			// This action happens when we transition to the Utf8State.
 			var width int
@@ -202,6 +205,9 @@ func truncateLeft(m Method, s string, n int, prefix string) string {
 		}
 
 		state, action := parser.Table.Transition(pstate, s[i])
+		if action == parser.DispatchAction && stInRune(s, i) {
+			state, action = pstate, parser.PutAction
+		}
 		if state == parser.Utf8State {
 			var width int
 			cluster, width = FirstGraphemeCluster(s[i:], m)

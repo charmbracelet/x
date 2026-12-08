@@ -315,6 +315,9 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 				// Cancel the sequence
 				return b[:i], 0, i, NormalState
 			case ST:
+				if stInRune(b, i) {
+					break
+				}
 				if HasOscPrefix(b) {
 					// Ensure we parse the OSC command number
 					parseOscCmd(p)
