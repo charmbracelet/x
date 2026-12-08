@@ -59,11 +59,55 @@ func TestOscSequence(t *testing.T) {
 			},
 		},
 		{
-			name:  "string_terminator",
+			name:  "utf8_continuation_st_byte",
 			input: "\x1b]2;\xe6\x9c\xab\x1b\\",
 			expected: []any{
-				[]byte("2;\xe6"),
+				[]byte("2;\xe6\x9c\xab"),
 				Cmd('\\'),
+			},
+		},
+		{
+			name:  "utf8_continuation_st_byte_bel",
+			input: "\x1b]0;\u2733 hello\a",
+			expected: []any{
+				[]byte("0;\u2733 hello"),
+			},
+		},
+		{
+			name:  "st_8bit_after_utf8",
+			input: "\x1b]0;\u00e9\x9c",
+			expected: []any{
+				[]byte("0;\u00e9"),
+			},
+		},
+		{
+			name:  "utf8_rune_ending_in_st_byte",
+			input: "\x1b]0;\U0001F49C\u271C\a",
+			expected: []any{
+				[]byte("0;\U0001F49C\u271C"),
+			},
+		},
+		{
+			name:  "u009c_is_data",
+			input: "\x1b]0;a\u009cb\a",
+			expected: []any{
+				[]byte("0;a\u009cb"),
+			},
+		},
+		{
+			// A lead byte may still be continued, so the 0x9C after it is data.
+			name:  "st_8bit_after_incomplete_lead",
+			input: "\x1b]0;caf\xe9\x9cZ",
+		},
+		{
+			// An ESC ends the string, so the lead before it doesn't carry into the next one.
+			name:  "incomplete_lead_then_st_8bit_in_next_string",
+			input: "\x1b]0;\xe2\x1b\\\x1b]\x9cX",
+			expected: []any{
+				[]byte("0;\xe2"),
+				Cmd('\\'),
+				[]byte(""),
+				'X',
 			},
 		},
 		{
