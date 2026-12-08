@@ -459,6 +459,26 @@ func TestDecodeSequenceParameterOverflowStreaming(t *testing.T) {
 	}
 }
 
+func TestDecodeSequenceStringSplitInRune(t *testing.T) {
+	input := []byte("\x1b]0;\u2733 hello\x9c")
+	for split := 1; split < len(input); split++ {
+		p := NewParser()
+		state := NormalState
+		var width int
+		for _, chunk := range [][]byte{input[:split], input[split:]} {
+			for len(chunk) > 0 {
+				_, w, n, newState := DecodeSequence(chunk, state, p)
+				width += w
+				state = newState
+				chunk = chunk[n:]
+			}
+		}
+		if data := p.data[:p.dataLen]; state != NormalState || width != 0 || string(data) != "0;\u2733 hello" {
+			t.Errorf("split %d: state %d, width %d, data %q", split, state, width, data)
+		}
+	}
+}
+
 func FuzzDecodeSequence(f *testing.F) {
 	var b byte
 	for b < 0x80 {

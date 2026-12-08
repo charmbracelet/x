@@ -58,6 +58,7 @@ var wwCases = []struct {
 	{"passthrough", "foobar\n ", 0, "", "foobar\n "},
 	{"pass", "foo", 3, "", "foo"},
 	{"toolong", "foobarfoo", 4, "", "foobarfoo"},
+	{"osc_utf8_st_byte", "\x1b]0;\u2733 hello world\afoo bar", 3, "", "\x1b]0;\u2733 hello world\afoo\nbar"},
 	{"white space", "foo bar foo", 4, "", "foo\nbar\nfoo"},
 	{"broken_at_spaces", "foo bars foobars", 4, "", "foo\nbars\nfoobars"},
 	{"hyphen", "foo-foobar", 4, "-", "foo-\nfoobar"},
@@ -101,6 +102,12 @@ var wrapCases = []struct {
 	expected string
 	width    int
 }{
+	{
+		name:     "osc_utf8_st_byte",
+		input:    "\x1b]0;\u2733 hello\afoo bar",
+		expected: "\x1b]0;\u2733 hello\afoo\nbar",
+		width:    3,
+	},
 	{
 		name:     "simple",
 		input:    "I really \x1B[38;2;249;38;114mlove\x1B[0m Go!",

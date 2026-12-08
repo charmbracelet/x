@@ -27,6 +27,7 @@ var cases = []struct {
 	{"oscutf8stbyte", "\x1b]0;\u2733 hello\aok", "ok", 2, 2},
 	{"osc8bitstafterutf8", "\x9d0;\u00e9\x9cok", "ok", 2, 2},
 	{"dcsutf8stbyte", "\x1bPq\u2733 hi\x1b\\ok", "ok", 2, 2},
+	{"oscruneendinginstbyte", "\x1b]0;\U0001F49C\u271C\aok", "ok", 2, 2},
 	{"dcsarabic", "\x1bP?123$pسلام\x1b\\اهلا", "اهلا", 4, 4},
 	{"newline", "hello\nworld", "hello\nworld", 10, 10},
 	{"tab", "hello\tworld", "hello\tworld", 10, 10},

@@ -81,6 +81,25 @@ func TestOscSequence(t *testing.T) {
 			},
 		},
 		{
+			name:  "utf8_rune_ending_in_st_byte",
+			input: "\x1b]0;\U0001F49C\u271C\a",
+			expected: []any{
+				[]byte("0;\U0001F49C\u271C"),
+			},
+		},
+		{
+			name:  "u009c_is_data",
+			input: "\x1b]0;a\u009cb\a",
+			expected: []any{
+				[]byte("0;a\u009cb"),
+			},
+		},
+		{
+			// A lead byte may still be continued, so the 0x9C after it is data.
+			name:  "st_8bit_after_incomplete_lead",
+			input: "\x1b]0;caf\xe9\x9cZ",
+		},
+		{
 			name:  "exceed_max_buffer_size",
 			input: fmt.Sprintf("\x1b]52;s%s\x07", strings.Repeat("a", maxBufferSize)),
 			expected: []any{

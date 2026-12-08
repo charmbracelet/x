@@ -443,10 +443,9 @@ func stInRune[T string | []byte](s T, i int) bool {
 	if s[i] != ST {
 		return false
 	}
-	for j := i - 1; j >= 0 && j > i-utf8.UTFMax; j-- {
-		if s[j]&0xC0 != 0x80 {
-			return utf8ByteLen(s[j]) > i-j
-		}
+	var left int
+	for j := max(i-utf8.UTFMax+1, 0); j < i; j++ {
+		left = nextRuneLeft(left, s[j])
 	}
-	return false
+	return left > 0
 }
