@@ -50,6 +50,12 @@ type Parser struct {
 
 	// state is the current state of the parser.
 	state byte
+
+	// strUtf8Pending counts the UTF-8 continuation bytes still expected
+	// inside OSC and DCS string data. While it is non-zero, a 0x9C byte is
+	// the continuation byte of a multi-byte character (for example U+2733
+	// "✳" is E2 9C B3), not the 8-bit C1 String Terminator.
+	strUtf8Pending int
 }
 
 // NewParser returns a new parser with the default settings.
@@ -124,6 +130,7 @@ func (p *Parser) Data() []byte {
 
 // Reset resets the parser to its initial state.
 func (p *Parser) Reset() {
+	p.strUtf8Pending = 0
 	p.clear()
 	p.state = parser.GroundState
 }
@@ -204,7 +211,14 @@ func (p *Parser) advanceUtf8(b byte) parser.Action {
 }
 
 func (p *Parser) advance(b byte) parser.Action {
-	state, action := parser.Table.Transition(p.state, b)
+	var state parser.State
+	var action parser.Action
+	if b == 0x9C && p.strUtf8Pending > 0 && isUtf8StringState(p.state) {
+		state, action = p.state, parser.PutAction
+	} else {
+		state, action = parser.Table.Transition(p.state, b)
+	}
+	p.trackStringUtf8(state, action, b)
 
 	// We need to clear the parser state if the state changes from EscapeState.
 	// This is because when we enter the EscapeState, we don't get a chance to
@@ -400,6 +414,27 @@ func (p *Parser) performAction(action parser.Action, state parser.State, b byte)
 				p.handler.HandleApc(data)
 			}
 		}
+	}
+}
+
+// isUtf8StringState reports whether state collects string data that may carry
+// UTF-8 text, such as an OSC window title.
+func isUtf8StringState(state parser.State) bool {
+	return state == parser.OscStringState || state == parser.DcsStringState
+}
+
+// trackStringUtf8 updates strUtf8Pending for a byte put into OSC or DCS string
+// data, and resets it on any other action.
+func (p *Parser) trackStringUtf8(state parser.State, action parser.Action, b byte) {
+	if action != parser.PutAction || !isUtf8StringState(state) {
+		p.strUtf8Pending = 0
+		return
+	}
+	switch {
+	case b >= 0x80 && b <= 0xBF && p.strUtf8Pending > 0:
+		p.strUtf8Pending--
+	default:
+		p.strUtf8Pending = max(utf8ByteLen(b)-1, 0)
 	}
 }
 
