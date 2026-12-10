@@ -57,6 +57,17 @@ func TestDcsSequence(t *testing.T) {
 			},
 		},
 		{
+			name:  "utf8_continuation_0x9c_is_not_st",
+			input: "\x1bP0;1|✳ ok\x9c",
+			expected: []any{
+				dcsSequence{
+					Cmd:    '|',
+					Params: Params{0, 1},
+					Data:   []byte("✳ ok"),
+				},
+			},
+		},
+		{
 			name:  "put_utf8",
 			input: "\x1bP+r😃\x1b\\",
 			expected: []any{
