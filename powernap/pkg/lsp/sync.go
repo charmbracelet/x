@@ -175,9 +175,7 @@ func (m *TextDocumentSyncManager) applyIncrementalChange(doc *Document, change p
 		return fmt.Errorf("invalid end line: %d", partial.Range.End.Line)
 	}
 
-	// Calculate the start and end positions in the document. Characters are
-	// counted in the negotiated position encoding (UTF-16 code units unless the
-	// server picked UTF-8 or UTF-32), so convert them to byte offsets first.
+	// Characters are counted in the negotiated position encoding, not bytes.
 	offset := func(pos protocol.Position) int {
 		var n int
 		for i := uint32(0); i < pos.Line; i++ {
@@ -195,15 +193,12 @@ func (m *TextDocumentSyncManager) applyIncrementalChange(doc *Document, change p
 }
 
 // byteOffsetInLine converts a character offset in the negotiated position
-// encoding to a byte offset in line, clamped to the end of the line as the LSP
-// spec asks.
+// encoding to a byte offset in line, clamped to the end of the line.
 func (m *TextDocumentSyncManager) byteOffsetInLine(line string, character uint32) int {
-	encoding := UTF16
-	if m.client != nil {
-		encoding = m.client.offsetEncoding
-	}
-	switch encoding {
+	switch m.client.GetOffsetEncoding() {
 	case UTF8:
+		// No snapping to a rune start: the server splices the same bytes, so
+		// matching it keeps both copies identical.
 		return min(int(character), len(line))
 	case UTF32:
 		var n uint32
