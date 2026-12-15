@@ -82,6 +82,11 @@ func TestDecodeSequence(t *testing.T) {
 			},
 		},
 		{
+			name:     "OSC with UTF-8 containing an ST byte",
+			input:    []byte("\x1b]0;✳ Claude Code\x07x"),
+			expected: []expectedSequence{{seq: []byte("\x1b]0;✳ Claude Code\x07"), n: 20, cmd: 0, data: []byte("0;✳ Claude Code")}, {seq: []byte("x"), n: 1, width: 1}},
+		},
+		{
 			name:     "CSI style sequence",
 			input:    []byte("\x1b[1;2;3m"),
 			expected: []expectedSequence{{seq: []byte("\x1b[1;2;3m"), n: 8, params: []int{1, 2, 3}, cmd: 'm'}},
