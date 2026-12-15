@@ -62,8 +62,23 @@ func TestOscSequence(t *testing.T) {
 			name:  "string_terminator",
 			input: "\x1b]2;\xe6\x9c\xab\x1b\\",
 			expected: []any{
-				[]byte("2;\xe6"),
+				[]byte("2;\xe6\x9c\xab"),
 				Cmd('\\'),
+			},
+		},
+		{
+			name:  "utf8_containing_st_bel_terminated",
+			input: "\x1b]0;✳ Claude Code\x07",
+			expected: []any{
+				[]byte("0;✳ Claude Code"),
+			},
+		},
+		{
+			name:  "8bit_st_after_utf8",
+			input: "\x1b]2;末\x9cx",
+			expected: []any{
+				[]byte("2;末"),
+				'x',
 			},
 		},
 		{
