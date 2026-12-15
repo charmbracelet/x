@@ -59,11 +59,25 @@ func TestOscSequence(t *testing.T) {
 			},
 		},
 		{
-			name:  "string_terminator",
+			name:  "utf8_continuation_0x9c_is_not_st",
 			input: "\x1b]2;\xe6\x9c\xab\x1b\\",
 			expected: []any{
-				[]byte("2;\xe6"),
+				[]byte("2;末"),
 				Cmd('\\'),
+			},
+		},
+		{
+			name:  "dingbat_title_bell_terminated",
+			input: "\x1b]0;✳ Render package overview\x07",
+			expected: []any{
+				[]byte("0;✳ Render package overview"),
+			},
+		},
+		{
+			name:  "c1_st_after_complete_utf8_rune",
+			input: "\x1b]0;✳\x9c",
+			expected: []any{
+				[]byte("0;✳"),
 			},
 		},
 		{
