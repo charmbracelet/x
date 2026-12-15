@@ -35,6 +35,9 @@ func Strip(s string) string {
 		}
 
 		state, action := parser.Table.Transition(pstate, s[i])
+		if action == parser.DispatchAction && stInRune(s, i) {
+			state, action = pstate, parser.PutAction
+		}
 		switch action {
 		case parser.CollectAction:
 			if state == parser.Utf8State {
@@ -88,6 +91,9 @@ func stringWidth(m Method, s string) int {
 
 	for i := 0; i < len(s); i++ {
 		state, action := parser.Table.Transition(pstate, s[i])
+		if action == parser.DispatchAction && stInRune(s, i) {
+			state, action = pstate, parser.PutAction
+		}
 		if action == parser.PrintAction || state == parser.Utf8State {
 			if m == WcWidth {
 				// Wcwidth sums codepoints, so where the cluster boundaries

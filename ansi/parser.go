@@ -50,6 +50,10 @@ type Parser struct {
 
 	// state is the current state of the parser.
 	state byte
+
+	// runeLeft counts the UTF-8 continuation bytes still expected inside a
+	// control string, so a 0x9C among them is data rather than ST.
+	runeLeft int
 }
 
 // NewParser returns a new parser with the default settings.
@@ -205,6 +209,14 @@ func (p *Parser) advanceUtf8(b byte) parser.Action {
 
 func (p *Parser) advance(b byte) parser.Action {
 	state, action := parser.Table.Transition(p.state, b)
+	if action == parser.DispatchAction && b == ST && p.runeLeft > 0 {
+		state, action = p.state, parser.PutAction
+	}
+	if action == parser.PutAction {
+		p.runeLeft = nextRuneLeft(p.runeLeft, b)
+	} else {
+		p.runeLeft = 0
+	}
 
 	// We need to clear the parser state if the state changes from EscapeState.
 	// This is because when we enter the EscapeState, we don't get a chance to
@@ -414,4 +426,26 @@ func utf8ByteLen(b byte) int {
 		return 4
 	}
 	return -1
+}
+
+// nextRuneLeft returns how many UTF-8 continuation bytes are expected after b,
+// given left were expected before it.
+func nextRuneLeft(left int, b byte) int {
+	if b&0xC0 == 0x80 {
+		return max(left-1, 0)
+	}
+	return max(utf8ByteLen(b)-1, 0)
+}
+
+// stInRune reports whether s[i] is a 0x9C continuing a UTF-8 rune, which
+// inside a control string is data rather than ST.
+func stInRune[T string | []byte](s T, i int) bool {
+	if s[i] != ST {
+		return false
+	}
+	var left int
+	for j := max(i-utf8.UTFMax+1, 0); j < i; j++ {
+		left = nextRuneLeft(left, s[j])
+	}
+	return left > 0
 }

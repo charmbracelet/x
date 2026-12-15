@@ -104,6 +104,11 @@ func TestDecodeSequence(t *testing.T) {
 			expected: []expectedSequence{{seq: []byte("\x1b]11;ff/00/ff\x1b\\"), n: 15, cmd: 11, data: []byte("11;ff/00/ff")}},
 		},
 		{
+			name:     "set title OSC sequence with a 0x9C UTF-8 continuation byte",
+			input:    []byte("\x1b]0;\u2733 hello\x07"),
+			expected: []expectedSequence{{seq: []byte("\x1b]0;\u2733 hello\x07"), n: 14, cmd: 0, data: []byte("0;\u2733 hello")}},
+		},
+		{
 			name:  "set background OSC sequence with ST 8-bit terminator",
 			input: []byte("\x1b]11;ff/00/ff\x9c\x1baa\x8fa"),
 			expected: []expectedSequence{
@@ -451,6 +456,41 @@ func TestDecodeSequenceParameterOverflowStreaming(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDecodeSequenceStringSplitInRune(t *testing.T) {
+	decoders := map[string]func([]byte, byte, *Parser) ([]byte, int, int, byte){
+		"DecodeSequence":   DecodeSequence[[]byte],
+		"DecodeSequenceWc": DecodeSequenceWc[[]byte],
+	}
+	inputs := []struct {
+		name, input, data string
+		minSplit          int // first split offset; the decoder reads a DCS intro only whole
+	}{
+		{"osc", "\x1b]0;\u2733 hello\x9c", "0;\u2733 hello", 1},
+		{"dcs", "\x1bPq\u2733 hello\x9c", "\u2733 hello", 3},
+	}
+	for name, decode := range decoders {
+		for _, in := range inputs {
+			input := []byte(in.input)
+			for split := in.minSplit; split < len(input); split++ {
+				p := NewParser()
+				state := NormalState
+				var width int
+				for _, chunk := range [][]byte{input[:split], input[split:]} {
+					for len(chunk) > 0 {
+						_, w, n, newState := decode(chunk, state, p)
+						width += w
+						state = newState
+						chunk = chunk[n:]
+					}
+				}
+				if data := p.data[:p.dataLen]; state != NormalState || width != 0 || string(data) != in.data {
+					t.Errorf("%s %s split %d: state %d, width %d, data %q", name, in.name, split, state, width, data)
+				}
+			}
+		}
 	}
 }
 

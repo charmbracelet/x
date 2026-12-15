@@ -54,6 +54,9 @@ func hardwrap(m Method, s string, limit int, preserveSpace bool) string {
 	i := 0
 	for i < len(b) {
 		state, action := parser.Table.Transition(pstate, b[i])
+		if action == parser.DispatchAction && stInRune(b, i) {
+			state, action = pstate, parser.PutAction
+		}
 		if state == parser.Utf8State {
 			var width int
 			cluster, width = FirstGraphemeCluster(b[i:], m)
@@ -186,6 +189,9 @@ func wordwrap(m Method, s string, limit int, breakpoints string) string {
 	i := 0
 	for i < len(b) {
 		state, action := parser.Table.Transition(pstate, b[i])
+		if action == parser.DispatchAction && stInRune(b, i) {
+			state, action = pstate, parser.PutAction
+		}
 		if state == parser.Utf8State { //nolint:nestif
 			var width int
 			cluster, width = FirstGraphemeCluster(b[i:], m)
@@ -338,6 +344,9 @@ func wrap(m Method, s string, limit int, breakpoints string) string {
 	i := 0
 	for i < len(s) {
 		state, action := parser.Table.Transition(pstate, s[i])
+		if action == parser.DispatchAction && stInRune(s, i) {
+			state, action = pstate, parser.PutAction
+		}
 		if state == parser.Utf8State { //nolint:nestif
 			var width int
 			cluster, width = FirstGraphemeCluster(s[i:], m)

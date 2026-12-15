@@ -66,6 +66,9 @@ const (
 //		input = input[n:]
 //	}
 //
+// Pass the same [Parser] across calls when a UTF-8 rune inside a string may be
+// split between them; without one, a 0x9C in that rune may end the string early.
+//
 // This function treats the text as a sequence of grapheme clusters.
 func DecodeSequence[T string | []byte](b T, state byte, p *Parser) (seq T, width int, n int, newState byte) {
 	return decodeSequence(GraphemeWidth, b, state, p)
@@ -116,12 +119,19 @@ func DecodeSequence[T string | []byte](b T, state byte, p *Parser) (seq T, width
 //		input = input[n:]
 //	}
 //
+// Pass the same [Parser] across calls when a UTF-8 rune inside a string may be
+// split between them; without one, a 0x9C in that rune may end the string early.
+//
 // This function treats the text as a sequence of wide characters and runes.
 func DecodeSequenceWc[T string | []byte](b T, state byte, p *Parser) (seq T, width int, n int, newState byte) {
 	return decodeSequence(WcWidth, b, state, p)
 }
 
 func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (seq T, width int, n int, newState byte) {
+	var runeLeft int
+	if p != nil && state == StringState {
+		runeLeft = p.runeLeft
+	}
 	for i := 0; i < len(b); i++ {
 		c := b[i]
 
@@ -315,6 +325,9 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 				// Cancel the sequence
 				return b[:i], 0, i, NormalState
 			case ST:
+				if runeLeft > 0 {
+					break
+				}
 				if HasOscPrefix(b) {
 					// Ensure we parse the OSC command number
 					parseOscCmd(p)
@@ -336,6 +349,7 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 				return b[:i], 0, i, NormalState
 			}
 
+			runeLeft = nextRuneLeft(runeLeft, c)
 			if p != nil && p.dataLen < len(p.data) {
 				p.data[p.dataLen] = c
 				p.dataLen++
@@ -348,6 +362,9 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 		}
 	}
 
+	if p != nil && state == StringState {
+		p.runeLeft = runeLeft
+	}
 	return b, 0, len(b), state
 }
 
