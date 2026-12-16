@@ -37,6 +37,16 @@ func TestEnglishJoin(t *testing.T) {
 			oxfordComma: true,
 			expected:    "one",
 		},
+		{
+			words:       []string{"", "one", "two"},
+			oxfordComma: true,
+			expected:    "one and two",
+		},
+		{
+			words:       []string{"one", "two", "three", ""},
+			oxfordComma: true,
+			expected:    "one, two, and three",
+		},
 	} {
 		actual := EnglishJoin(tc.words, tc.oxfordComma)
 		if actual != tc.expected {
@@ -133,6 +143,26 @@ func TestSpokenLanguageJoin(t *testing.T) {
 			words:    nil,
 			lang:     EN,
 			expected: "",
+		},
+		{
+			words:    []string{"", "one", "two", "three"},
+			lang:     EN,
+			expected: "one, two and three",
+		},
+		{
+			words:    []string{"eins", "zwei", ""},
+			lang:     DE,
+			expected: "eins und zwei",
+		},
+		{
+			words:    []string{"un", "", "deux", "", "trois"},
+			lang:     FR,
+			expected: "un, deux et trois",
+		},
+		{
+			words:    []string{"", "one", ""},
+			lang:     EN,
+			expected: "one",
 		},
 	} {
 		actual := SpokenLanguageJoin(tc.words, tc.lang)
