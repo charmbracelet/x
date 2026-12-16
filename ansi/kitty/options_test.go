@@ -389,6 +389,18 @@ func TestOptions_UnmarshalText(t *testing.T) {
 			},
 		},
 		{
+			name: "unmarshal last chunk",
+			text: []byte("m=0"),
+			want: Options{},
+		},
+		{
+			name: "unmarshal do not move cursor",
+			text: []byte("C=1"),
+			want: Options{
+				DoNotMoveCursor: true,
+			},
+		},
+		{
 			name: "unmarshal with virtual placement",
 			text: []byte("U=1"),
 			want: Options{
