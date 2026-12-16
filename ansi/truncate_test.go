@@ -468,3 +468,18 @@ func TestByteToGraphemeRange(t *testing.T) {
 		})
 	}
 }
+
+func TestTruncateBoundaries(t *testing.T) {
+	// A tail exactly as wide as the target is the whole result.
+	if got := Truncate("hello", 3, "..."); got != "..." {
+		t.Errorf("tail as wide as the target: expected %q, got %q", "...", got)
+	}
+	// A tail wider than the target leaves no room for it.
+	if got := Truncate("hello", 2, "..."); got != "" {
+		t.Errorf("tail wider than the target: expected %q, got %q", "", got)
+	}
+	// A zero width on the left leaves the string unchanged, prefix included.
+	if got := TruncateLeft("hello", 0, "x"); got != "hello" {
+		t.Errorf("zero width on the left: expected %q, got %q", "hello", got)
+	}
+}
