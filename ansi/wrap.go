@@ -78,6 +78,11 @@ func hardwrap(m Method, s string, limit int, preserveSpace bool) string {
 
 		switch action {
 		case parser.PrintAction, parser.ExecuteAction:
+			// Keep CRLF together even when the line is already full.
+			if b[i] == '\r' && i+1 < len(b) && b[i+1] == '\n' {
+				buf.WriteByte('\r')
+				break
+			}
 			if b[i] == '\n' {
 				addNewline()
 				forceNewline = false
