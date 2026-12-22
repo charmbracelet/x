@@ -126,10 +126,13 @@ func (s *Screen) Clear() {
 	s.ClearArea(s.Bounds())
 }
 
-// ClearWithScrollback saves all non-empty lines to scrollback before clearing.
-// This is used for operations like ED 2 (erase screen) where content should
-// be preserved in history.
+// ClearWithScrollback saves all non-empty lines to scrollback before clearing
+// with unstyled blank cells.
 func (s *Screen) ClearWithScrollback() {
+	s.clearWithScrollback(nil)
+}
+
+func (s *Screen) clearWithScrollback(fill *uv.Cell) {
 	if s.scrollback != nil {
 		// Save all lines that have content before clearing
 		for y := 0; y < s.buf.Height(); y++ {
@@ -139,7 +142,7 @@ func (s *Screen) ClearWithScrollback() {
 			}
 		}
 	}
-	s.Clear()
+	s.Fill(fill)
 }
 
 // isLineEmpty returns true if the line contains only empty/space cells.
