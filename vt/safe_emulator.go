@@ -44,8 +44,9 @@ func (se *SafeEmulator) Resize(w, h int) {
 
 // Render renders the emulator's current state in a concurrency-safe manner.
 func (se *SafeEmulator) Render() string {
-	se.mu.RLock()
-	defer se.mu.RUnlock()
+	// Reading flushes the pending grapheme, which writes to the screen.
+	se.mu.Lock()
+	defer se.mu.Unlock()
 	return se.Emulator.Render()
 }
 
@@ -60,8 +61,9 @@ func (se *SafeEmulator) SetCell(x, y int, cell *uv.Cell) {
 // out of bounds. It is a copy since the emulator keeps changing the cell
 // once the lock is released.
 func (se *SafeEmulator) CellAt(x, y int) *uv.Cell {
-	se.mu.RLock()
-	defer se.mu.RUnlock()
+	// Reading flushes the pending grapheme, which writes to the screen.
+	se.mu.Lock()
+	defer se.mu.Unlock()
 	return cloneCell(se.Emulator.CellAt(x, y))
 }
 
@@ -143,8 +145,9 @@ func (se *SafeEmulator) IndexedColor(index int) color.Color {
 
 // Touched returns the touched lines in a concurrency-safe manner.
 func (se *SafeEmulator) Touched() []*uv.LineData {
-	se.mu.RLock()
-	defer se.mu.RUnlock()
+	// Reading flushes the pending grapheme, which writes to the screen.
+	se.mu.Lock()
+	defer se.mu.Unlock()
 	return se.Emulator.Touched()
 }
 
@@ -185,8 +188,9 @@ func (se *SafeEmulator) CursorColor() color.Color {
 
 // CursorPosition returns the cursor position in a concurrency-safe manner.
 func (se *SafeEmulator) CursorPosition() uv.Position {
-	se.mu.RLock()
-	defer se.mu.RUnlock()
+	// Reading flushes the pending grapheme, which writes to the screen.
+	se.mu.Lock()
+	defer se.mu.Unlock()
 	return se.Emulator.CursorPosition()
 }
 
@@ -208,8 +212,9 @@ func (se *SafeEmulator) CursorStyle() (style CursorStyle, blink bool) {
 
 // Draw draws the emulator's content onto a given surface in a concurrency-safe manner.
 func (se *SafeEmulator) Draw(s uv.Screen, a uv.Rectangle) {
-	se.mu.RLock()
-	defer se.mu.RUnlock()
+	// Reading flushes the pending grapheme, which writes to the screen.
+	se.mu.Lock()
+	defer se.mu.Unlock()
 	se.Emulator.Draw(s, a)
 }
 
