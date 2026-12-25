@@ -19,6 +19,8 @@ var cases = []struct {
 	{"pass", "foo", 4, "foo", true},
 	{"simple", "foobarfoo", 4, "foob\narfo\no", true},
 	{"lf", "f\no\nobar", 3, "f\no\noba\nr", true},
+	{"crlf_at_limit", "foo\r\nbar", 3, "foo\r\nbar", true},
+	{"crlf_after_styled_text", "\x1b[31m界\x1b[0m\r\n x", 2, "\x1b[31m界\x1b[0m\r\n x", false},
 	{"lf_space", "foo bar\n  baz", 3, "foo\n ba\nr\n  b\naz", true},
 	{"tab", "foo\tbar", 3, "foo\n\tbar", true},
 	{"unicode_space", "foo\xc2\xa0bar", 3, "foo\nbar", false},
