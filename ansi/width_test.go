@@ -16,6 +16,8 @@ var cases = []struct {
 	{"emoji", "👋", "👋", 2, 2},
 	{"wideemoji", "🫧", "🫧", 2, 2},
 	{"combining", "a\u0300", "à", 1, 1},
+	{"keycap", "1\ufe0f\u20e3 ok", "1\ufe0f\u20e3 ok", 5, 4},
+	{"combiningmid", "ae\u0301z", "ae\u0301z", 3, 3},
 	{"control", "\x1b[31mhello\x1b[0m", "hello", 5, 5},
 	{"csi8", "\x9b38;5;1mhello\x9bm", "hello", 5, 5},
 	{"osc", "\x9d2;charmbracelet: ~/Source/bubbletea\x9c", "", 0, 0},

@@ -87,6 +87,15 @@ func stringWidth(m Method, s string) int {
 	)
 
 	for i := 0; i < len(s); i++ {
+		// A printable ASCII byte followed by another ASCII byte, or by nothing,
+		// is a grapheme of its own and one cell wide under either method, so it
+		// needs no segmenting. A UTF-8 byte after it could join it, as in 1️⃣.
+		if pstate == parser.GroundState && s[i] >= 0x20 && s[i] < 0x7f &&
+			(i+1 == len(s) || s[i+1] < utf8.RuneSelf) {
+			width++
+			continue
+		}
+
 		state, action := parser.Table.Transition(pstate, s[i])
 		if action == parser.PrintAction || state == parser.Utf8State {
 			if m == WcWidth {
