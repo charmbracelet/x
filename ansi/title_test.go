@@ -23,3 +23,15 @@ func TestSetWindowTitle(t *testing.T) {
 		t.Errorf("expected: %q, got: %q", "\x1b]2;hello\x07", ansi.SetWindowTitle("hello"))
 	}
 }
+
+func TestDECSWT(t *testing.T) {
+	if ansi.DECSWT("hello") != "\x1b]21;hello\x1b\\" {
+		t.Errorf("expected: %q, got: %q", "\x1b]21;hello\x1b\\", ansi.DECSWT("hello"))
+	}
+}
+
+func TestDECSIN(t *testing.T) {
+	if ansi.DECSIN("hello") != "\x1b]2L;hello\x1b\\" {
+		t.Errorf("expected: %q, got: %q", "\x1b]2L;hello\x1b\\", ansi.DECSIN("hello"))
+	}
+}
