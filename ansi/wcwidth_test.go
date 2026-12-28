@@ -107,8 +107,8 @@ func TestWcRuneWidthEastAsian(t *testing.T) {
 			t.Errorf("wcRuneWidth(%U) = %d, want 2", r, got)
 		}
 	}
-	if got := StringWidthWc("¡°é"); got != 6 {
-		t.Errorf("StringWidthWc(%q) = %d, want 6", "¡°é", got)
+	if got := StringWidthWc("¡°×"); got != 6 {
+		t.Errorf("StringWidthWc(%q) = %d, want 6", "¡°×", got)
 	}
 }
 
