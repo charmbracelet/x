@@ -505,9 +505,11 @@ func (p *Parser) parseWin32InputKeyEvent(state *win32InputState, vkc uint16, _ u
 	if !unicode.IsControl(r) {
 		rw := utf8.EncodeRune(utf8Buf[:], r)
 		keyCode, _ = utf8.DecodeRune(utf8Buf[:rw])
-		if unicode.IsPrint(keyCode) && (cks == 0 ||
-			cks == xwindows.SHIFT_PRESSED ||
-			cks == xwindows.CAPSLOCK_ON ||
+		// Num Lock and Scroll Lock don't stop a key from being printable.
+		mods := cks &^ (xwindows.NUMLOCK_ON | xwindows.SCROLLLOCK_ON)
+		if unicode.IsPrint(keyCode) && (mods == 0 ||
+			mods == xwindows.SHIFT_PRESSED ||
+			mods == xwindows.CAPSLOCK_ON ||
 			altGr) {
 			// If the control key state is 0, shift is pressed, or caps lock
 			// then the key event is a printable event i.e. [text] is not empty.
