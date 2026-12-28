@@ -1,6 +1,7 @@
 package vt
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -72,5 +73,31 @@ func TestSafeEmulatorCloseWhileReading(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("read did not return after close")
+	}
+}
+
+// TestSafeEmulatorConcurrentReads checks that readers, which flush the pending
+// grapheme, don't race with each other. Run with -race.
+func TestSafeEmulatorConcurrentReads(t *testing.T) {
+	se := NewSafeEmulator(10, 2)
+	if _, err := se.WriteString("e"); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = se.Render()
+			_ = se.CellAt(0, 0)
+			_ = se.CursorPosition()
+			_ = se.Touched()
+		}()
+	}
+	wg.Wait()
+
+	if cell := se.CellAt(0, 0); cell == nil || cell.Content != "e" {
+		t.Fatalf("expected the pending character on the screen, got %v", cell)
 	}
 }

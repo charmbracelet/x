@@ -161,6 +161,10 @@ func TestFastPathsMatchReference(t *testing.T) {
 			ref.scr.ClearTouched()
 			_, _ = fast.Write(chunk)
 			_, _ = ref.Write(chunk)
+			// A trailing cluster stays pending after a write, and the fast
+			// paths may hold back less of it than the reference.
+			fast.flushGrapheme()
+			ref.flushGrapheme()
 
 			if diff := compareEmulators(fast, ref); diff != "" {
 				t.Fatalf("seed %d: after writing %q: %s", seed, chunk, diff)
