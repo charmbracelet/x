@@ -423,6 +423,18 @@ func TestIsSubset(t *testing.T) {
 
 		// Duplicate handling
 		{
+			name:     "duplicates make the subset longer",
+			a:        []string{"a", "a", "b"},
+			b:        []string{"a", "b"},
+			expected: true,
+		},
+		{
+			name:     "longer subset with a missing element",
+			a:        []string{"a", "a", "c"},
+			b:        []string{"a", "b"},
+			expected: false,
+		},
+		{
 			name:     "duplicates in subset",
 			a:        []string{"a", "a", "b"},
 			b:        []string{"a", "b", "c"},
