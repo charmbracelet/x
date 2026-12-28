@@ -44,7 +44,7 @@ func (e *Emulator) setAltScreenMode(on bool) {
 		e.scr = &e.scrs[1]
 		e.scrs[1].cur = e.scrs[0].cur
 		e.scr.Clear()
-		e.scr.buf.Touched = nil
+		e.scr.ClearTouched()
 		e.setCursor(0, 0)
 	} else {
 		e.scr = &e.scrs[0]
@@ -71,18 +71,21 @@ func (e *Emulator) restoreCursor() {
 func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 	e.logf("setting mode %T(%v) to %v", mode, mode, setting)
 	e.modes[mode] = setting
+	e.autoWrap = e.isModeSet(ansi.ModeAutoWrap)
+	e.lineFeedNewLine = e.isModeSet(ansi.ModeLineFeedNewLine)
+	e.originMode = e.isModeSet(ansi.ModeOrigin)
 	switch mode {
-	case ansi.TextCursorEnableMode:
+	case ansi.ModeTextCursorEnable:
 		e.scr.setCursorHidden(!setting.IsSet())
-	case ansi.AltScreenMode:
+	case ansi.ModeAltScreen:
 		e.setAltScreenMode(setting.IsSet())
-	case ansi.SaveCursorMode:
+	case ansi.ModeSaveCursor:
 		if setting.IsSet() {
 			e.saveCursor()
 		} else {
 			e.restoreCursor()
 		}
-	case ansi.AltScreenSaveCursorMode: // Alternate Screen Save Cursor (1047 & 1048)
+	case ansi.ModeAltScreenSaveCursor: // Alternate Screen Save Cursor (1047 & 1048)
 		// Save primary screen cursor position
 		// Switch to alternate screen
 		// Doesn't support scrollback
@@ -90,7 +93,7 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 			e.saveCursor()
 		}
 		e.setAltScreenMode(setting.IsSet())
-	case ansi.InBandResizeMode:
+	case ansi.ModeInBandResize:
 		if setting.IsSet() {
 			_, _ = io.WriteString(e.pw, ansi.InBandResize(e.Height(), e.Width(), 0, 0))
 		}

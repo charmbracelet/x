@@ -1,5 +1,5 @@
 module github.com/charmbracelet/x/term
 
-go 1.24.0
+go 1.26.0
 
-require golang.org/x/sys v0.41.0
+require golang.org/x/sys v0.50.0

@@ -34,10 +34,32 @@ const (
 	MethodTextDocumentDefinition             = "textDocument/definition"
 	MethodTextDocumentReferences             = "textDocument/references"
 	MethodTextDocumentDiagnostic             = "textDocument/publishDiagnostics"
+	MethodTextDocumentRename                 = "textDocument/rename"
+	MethodTextDocumentDocumentSymbol         = "textDocument/documentSymbol"
+	MethodTextDocumentPrepareCallHierarchy   = "textDocument/prepareCallHierarchy"
+	MethodCallHierarchyIncomingCalls         = "callHierarchy/incomingCalls"
+	MethodCallHierarchyOutgoingCalls         = "callHierarchy/outgoingCalls"
 	MethodWorkspaceConfiguration             = "workspace/configuration"
 	MethodWorkspaceDidChangeConfiguration    = "workspace/didChangeConfiguration"
 	MethodWorkspaceDidChangeWorkspaceFolders = "workspace/didChangeWorkspaceFolders"
 	MethodWorkspaceDidChangeWatchedFiles     = "workspace/didChangeWatchedFiles"
+)
+
+// Repeated JSON field names used both as LSP/JSON-RPC keys (in
+// map[string]any literals such as makeClientCapabilities) and as
+// slog field labels. Centralized here so goconst doesn't flag the
+// legitimate repetition; refactoring these literals to typed
+// protocol structs would be a much bigger change.
+const (
+	fieldURI                 = "uri"
+	fieldVersion             = "version"
+	fieldTextDocument        = "textDocument"
+	fieldDynamicRegistration = "dynamicRegistration"
+	fieldValueSet            = "valueSet"
+	// markupKindMarkdown is the LSP MarkupKind value "markdown",
+	// used in documentationFormat / contentFormat arrays and as a
+	// nested key under "general".
+	markupKindMarkdown = "markdown"
 )
 
 // NewClient creates a new LSP client with the given configuration.
@@ -78,8 +100,12 @@ func NewClient(config ClientConfig) (*Client, error) {
 	return client, nil
 }
 
-// Kill cancels the connection context.
-func (c *Client) Kill() { c.cancel() }
+// Kill forcefully terminates the client by canceling the context and closing
+// the connection. This ensures any blocked I/O operations are interrupted.
+func (c *Client) Kill() {
+	c.cancel()
+	_ = c.conn.Close()
+}
 
 // Initialize sends the initialize request to the language server.
 func (c *Client) Initialize(ctx context.Context, enableSnippets bool) error {
@@ -102,8 +128,8 @@ func (c *Client) Initialize(ctx context.Context, enableSnippets bool) error {
 	initParams := map[string]any{
 		"processId": os.Getpid(),
 		"clientInfo": map[string]any{
-			"name":    "powernap",
-			"version": "0.1.0",
+			"name":       "powernap",
+			fieldVersion: "0.1.0",
 		},
 		"locale":                "en-us",
 		"rootPath":              rootPath, // Deprecated but some servers still use it
@@ -127,17 +153,7 @@ func (c *Client) Initialize(ctx context.Context, enableSnippets bool) error {
 	// Store server capabilities
 	c.capabilities = result.Capabilities
 
-	// Handle offset encoding
-	if result.OffsetEncoding != "" {
-		switch result.OffsetEncoding {
-		case "utf-8":
-			c.offsetEncoding = UTF8
-		case "utf-16":
-			c.offsetEncoding = UTF16
-		case "utf-32":
-			c.offsetEncoding = UTF32
-		}
-	}
+	c.offsetEncoding = parseOffsetEncoding(result.Capabilities.PositionEncoding, result.OffsetEncoding)
 
 	// Send initialized notification
 	err = c.conn.Notify(ctx, MethodInitialized, map[string]any{})
@@ -161,8 +177,8 @@ func (c *Client) Initialize(ctx context.Context, enableSnippets bool) error {
 			changesParams := map[string]any{
 				"changes": []map[string]any{
 					{
-						"uri":  c.rootURI,
-						"type": 1, // Created
+						fieldURI: c.rootURI,
+						"type":   1, // Created
 					},
 				},
 			}
@@ -245,9 +261,9 @@ func (c *Client) NotifyDidOpenTextDocument(ctx context.Context, uri string, lang
 
 	// Log what we're sending for debugging
 	slog.Debug("Sending textDocument/didOpen",
-		"uri", uri,
+		fieldURI, uri,
 		"languageId", languageID,
-		"version", version,
+		fieldVersion, version,
 		"textLength", len(text))
 
 	return c.conn.Notify(ctx, MethodTextDocumentDidOpen, params) //nolint:wrapcheck
@@ -375,8 +391,8 @@ func (c *Client) RequestHover(ctx context.Context, uri string, position protocol
 	}
 
 	params := map[string]any{
-		"textDocument": map[string]any{
-			"uri": uri,
+		fieldTextDocument: map[string]any{
+			fieldURI: uri,
 		},
 		"position": position,
 	}
@@ -416,6 +432,189 @@ func (c *Client) FindReferences(ctx context.Context, filepath string, line, char
 	return result, nil
 }
 
+// RequestRename requests a rename of the symbol at the given position.
+func (c *Client) RequestRename(ctx context.Context, filepath string, line, character int, newName string) (*protocol.WorkspaceEdit, error) {
+	if !c.initialized.Load() {
+		return nil, fmt.Errorf("client not initialized")
+	}
+
+	uri := string(protocol.URIFromPath(filepath))
+	params := protocol.RenameParams{
+		TextDocument: protocol.TextDocumentIdentifier{
+			URI: protocol.DocumentURI(uri),
+		},
+		Position: protocol.Position{
+			Line:      uint32(line),      //nolint:gosec
+			Character: uint32(character), //nolint:gosec
+		},
+		NewName: newName,
+	}
+
+	var result protocol.WorkspaceEdit
+	err := c.conn.Call(ctx, MethodTextDocumentRename, params, &result)
+	if err != nil {
+		return nil, fmt.Errorf("rename request failed: %w", err)
+	}
+	return &result, nil
+}
+
+// RequestDocumentSymbols requests the document symbols for the given file.
+func (c *Client) RequestDocumentSymbols(ctx context.Context, filepath string) ([]protocol.DocumentSymbolResult, error) {
+	if !c.initialized.Load() {
+		return nil, fmt.Errorf("client not initialized")
+	}
+
+	uri := string(protocol.URIFromPath(filepath))
+	params := protocol.DocumentSymbolParams{
+		TextDocument: protocol.TextDocumentIdentifier{
+			URI: protocol.DocumentURI(uri),
+		},
+	}
+
+	var result protocol.Or_Result_textDocument_documentSymbol
+	err := c.conn.Call(ctx, MethodTextDocumentDocumentSymbol, params, &result)
+	if err != nil {
+		return nil, fmt.Errorf("document symbol request failed: %w", err)
+	}
+	return result.Results() //nolint:wrapcheck
+}
+
+// RequestDefinition requests the definition of the symbol at the given position.
+func (c *Client) RequestDefinition(ctx context.Context, filepath string, line, character int) ([]protocol.Location, error) {
+	if !c.initialized.Load() {
+		return nil, fmt.Errorf("client not initialized")
+	}
+
+	uri := string(protocol.URIFromPath(filepath))
+	params := protocol.DefinitionParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{
+				URI: protocol.DocumentURI(uri),
+			},
+			Position: protocol.Position{
+				Line:      uint32(line),      //nolint:gosec
+				Character: uint32(character), //nolint:gosec
+			},
+		},
+	}
+
+	var result json.RawMessage
+	err := c.conn.Call(ctx, MethodTextDocumentDefinition, params, &result)
+	if err != nil {
+		return nil, fmt.Errorf("definition request failed: %w", err)
+	}
+
+	if string(result) == "null" {
+		return nil, nil
+	}
+
+	// Try []Location first (most common response from gopls).
+	var locs []protocol.Location
+	if err := json.Unmarshal(result, &locs); err == nil && len(locs) > 0 {
+		return locs, nil
+	}
+
+	// Try single Location.
+	var loc protocol.Location
+	if err := json.Unmarshal(result, &loc); err == nil && loc.URI != "" {
+		return []protocol.Location{loc}, nil
+	}
+
+	return nil, nil
+}
+
+// PrepareCallHierarchy prepares a call hierarchy item at the given position.
+func (c *Client) PrepareCallHierarchy(ctx context.Context, filepath string, line, character int) ([]protocol.CallHierarchyItem, error) {
+	if !c.initialized.Load() {
+		return nil, fmt.Errorf("client not initialized")
+	}
+
+	uri := string(protocol.URIFromPath(filepath))
+	params := protocol.CallHierarchyPrepareParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{
+				URI: protocol.DocumentURI(uri),
+			},
+			Position: protocol.Position{
+				Line:      uint32(line),      //nolint:gosec
+				Character: uint32(character), //nolint:gosec
+			},
+		},
+	}
+
+	var result []protocol.CallHierarchyItem
+	err := c.conn.Call(ctx, MethodTextDocumentPrepareCallHierarchy, params, &result)
+	if err != nil {
+		return nil, fmt.Errorf("prepare call hierarchy request failed: %w", err)
+	}
+	return result, nil
+}
+
+// IncomingCalls returns all callers of the given call hierarchy item.
+func (c *Client) IncomingCalls(ctx context.Context, item protocol.CallHierarchyItem) ([]protocol.CallHierarchyIncomingCall, error) {
+	if !c.initialized.Load() {
+		return nil, fmt.Errorf("client not initialized")
+	}
+
+	params := protocol.CallHierarchyIncomingCallsParams{
+		Item: item,
+	}
+
+	var result []protocol.CallHierarchyIncomingCall
+	err := c.conn.Call(ctx, MethodCallHierarchyIncomingCalls, params, &result)
+	if err != nil {
+		return nil, fmt.Errorf("incoming calls request failed: %w", err)
+	}
+	return result, nil
+}
+
+// OutgoingCalls returns all callees of the given call hierarchy item.
+func (c *Client) OutgoingCalls(ctx context.Context, item protocol.CallHierarchyItem) ([]protocol.CallHierarchyOutgoingCall, error) {
+	if !c.initialized.Load() {
+		return nil, fmt.Errorf("client not initialized")
+	}
+
+	params := protocol.CallHierarchyOutgoingCallsParams{
+		Item: item,
+	}
+
+	var result []protocol.CallHierarchyOutgoingCall
+	err := c.conn.Call(ctx, MethodCallHierarchyOutgoingCalls, params, &result)
+	if err != nil {
+		return nil, fmt.Errorf("outgoing calls request failed: %w", err)
+	}
+	return result, nil
+}
+
+func parseEncoding(encoding string) (OffsetEncoding, bool) {
+	switch encoding {
+	case "utf-8":
+		return UTF8, true
+	case "utf-16":
+		return UTF16, true
+	case "utf-32":
+		return UTF32, true
+	default:
+		return UTF16, false
+	}
+}
+
+func parseOffsetEncoding(positionEncoding *protocol.PositionEncodingKind, offsetEncoding string) OffsetEncoding {
+	if positionEncoding != nil {
+		if encoding, ok := parseEncoding(string(*positionEncoding)); ok {
+			return encoding
+		}
+		slog.Warn("Unknown positionEncoding from language server; falling back", "positionEncoding", string(*positionEncoding))
+	}
+	if encoding, ok := parseEncoding(offsetEncoding); ok {
+		return encoding
+	}
+	if offsetEncoding != "" {
+		slog.Warn("Unknown offsetEncoding from language server; using UTF-16 default", "offsetEncoding", offsetEncoding)
+	}
+	return UTF16
+}
+
 // setupHandlers registers handlers for server-initiated requests.
 func (c *Client) setupHandlers() {
 	// Handle workspace/configuration requests
@@ -441,24 +640,24 @@ func (c *Client) setupHandlers() {
 // makeClientCapabilities creates the client capabilities for initialization.
 func (c *Client) makeClientCapabilities(enableSnippets bool) map[string]any {
 	return map[string]any{
-		"textDocument": map[string]any{
+		fieldTextDocument: map[string]any{
 			"synchronization": map[string]any{
-				"dynamicRegistration": true,
-				"willSave":            true,
-				"willSaveWaitUntil":   true,
-				"didSave":             true,
+				fieldDynamicRegistration: true,
+				"willSave":               true,
+				"willSaveWaitUntil":      true,
+				"didSave":                true,
 			},
 			"completion": map[string]any{
-				"dynamicRegistration": true,
+				fieldDynamicRegistration: true,
 				"completionItem": map[string]any{
 					"snippetSupport":          enableSnippets,
 					"commitCharactersSupport": true,
-					"documentationFormat":     []string{"markdown", "plaintext"},
+					"documentationFormat":     []string{markupKindMarkdown, "plaintext"},
 					"deprecatedSupport":       true,
 					"preselectSupport":        true,
 					"insertReplaceSupport":    true,
 					"tagSupport": map[string]any{
-						"valueSet": []int{1}, // Deprecated
+						fieldValueSet: []int{1}, // Deprecated
 					},
 					"resolveSupport": map[string]any{
 						"properties": []string{"documentation", "detail", "additionalTextEdits"},
@@ -467,45 +666,45 @@ func (c *Client) makeClientCapabilities(enableSnippets bool) map[string]any {
 				"contextSupport": true,
 			},
 			"hover": map[string]any{
-				"dynamicRegistration": true,
-				"contentFormat":       []string{"markdown", "plaintext"},
+				fieldDynamicRegistration: true,
+				"contentFormat":          []string{markupKindMarkdown, "plaintext"},
 			},
 			"definition": map[string]any{
-				"dynamicRegistration": true,
-				"linkSupport":         true,
+				fieldDynamicRegistration: true,
+				"linkSupport":            true,
 			},
 			"references": map[string]any{
-				"dynamicRegistration": true,
+				fieldDynamicRegistration: true,
 			},
 			"documentHighlight": map[string]any{
-				"dynamicRegistration": true,
+				fieldDynamicRegistration: true,
 			},
 			"documentSymbol": map[string]any{
-				"dynamicRegistration":               true,
+				fieldDynamicRegistration:            true,
 				"hierarchicalDocumentSymbolSupport": true,
 			},
 			"formatting": map[string]any{
-				"dynamicRegistration": true,
+				fieldDynamicRegistration: true,
 			},
 			"rangeFormatting": map[string]any{
-				"dynamicRegistration": true,
+				fieldDynamicRegistration: true,
 			},
 			"rename": map[string]any{
-				"dynamicRegistration": true,
-				"prepareSupport":      true,
+				fieldDynamicRegistration: true,
+				"prepareSupport":         true,
 			},
 			"publishDiagnostics": map[string]any{
 				"relatedInformation":     true,
 				"versionSupport":         true,
-				"tagSupport":             map[string]any{"valueSet": []int{1, 2}},
+				"tagSupport":             map[string]any{fieldValueSet: []int{1, 2}},
 				"codeDescriptionSupport": true,
 				"dataSupport":            true,
 			},
 			"codeAction": map[string]any{
-				"dynamicRegistration": true,
+				fieldDynamicRegistration: true,
 				"codeActionLiteralSupport": map[string]any{
 					"codeActionKind": map[string]any{
-						"valueSet": []string{
+						fieldValueSet: []string{
 							"quickfix",
 							"refactor",
 							"refactor.extract",
@@ -532,25 +731,25 @@ func (c *Client) makeClientCapabilities(enableSnippets bool) map[string]any {
 				"normalizesLineEndings": true,
 			},
 			"didChangeConfiguration": map[string]any{
-				"dynamicRegistration": true,
+				fieldDynamicRegistration: true,
 			},
 			"didChangeWatchedFiles": map[string]any{
-				"dynamicRegistration":    true,
+				fieldDynamicRegistration: true,
 				"relativePatternSupport": true,
 			},
 			"symbol": map[string]any{
-				"dynamicRegistration": true,
+				fieldDynamicRegistration: true,
 			},
 			"configuration":    true,
 			"workspaceFolders": true,
 			"fileOperations": map[string]any{
-				"dynamicRegistration": true,
-				"didCreate":           true,
-				"willCreate":          true,
-				"didRename":           true,
-				"willRename":          true,
-				"didDelete":           true,
-				"willDelete":          true,
+				fieldDynamicRegistration: true,
+				"didCreate":              true,
+				"willCreate":             true,
+				"didRename":              true,
+				"willRename":             true,
+				"didDelete":              true,
+				"willDelete":             true,
 			},
 		},
 		"window": map[string]any{
@@ -566,14 +765,14 @@ func (c *Client) makeClientCapabilities(enableSnippets bool) map[string]any {
 		},
 		"general": map[string]any{
 			"regularExpressions": map[string]any{
-				"engine":  "ECMAScript",
-				"version": "ES2020",
+				"engine":     "ECMAScript",
+				fieldVersion: "ES2020",
 			},
-			"markdown": map[string]any{
-				"parser":  "marked",
-				"version": "1.1.0",
+			markupKindMarkdown: map[string]any{
+				"parser":     "marked",
+				fieldVersion: "1.1.0",
 			},
-			"positionEncodings": []string{"utf-16"},
+			"positionEncodings": []string{"utf-8", "utf-16"},
 		},
 	}
 }
@@ -667,7 +866,7 @@ func (c *processCloser) Close() error {
 			errs = append(errs, err)
 		case <-timeout:
 			errs = append(errs, c.cmd.Process.Kill())
-			<-done
+			<-done //nolint:errcheck // Wait after Kill only reports the kill.
 		}
 
 		c.closeErr = errors.Join(errs...)

@@ -25,12 +25,12 @@ func renderGuide() {
 	hasDarkBG := lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 	lightDark := lipgloss.LightDark(hasDarkBG)
 	logo := lipgloss.NewStyle().
-		Foreground(charmtone.Ash).
+		Foreground(charmtone.Sash).
 		Background(charmtone.Charple).
 		Padding(0, 1).
 		SetString("Charm™")
 	title := lipgloss.NewStyle().
-		Foreground(lightDark(charmtone.Charcoal, charmtone.Smoke))
+		Foreground(lightDark(charmtone.Char, charmtone.Smoke))
 	subdued := lipgloss.NewStyle().
 		Foreground(lightDark(charmtone.Squid, charmtone.Oyster))
 	fg := lipgloss.NewStyle().
@@ -40,19 +40,16 @@ func renderGuide() {
 	bg := lipgloss.NewStyle().
 		Width(8)
 	hex := lipgloss.NewStyle().
-		Foreground(lightDark(charmtone.Smoke, charmtone.Charcoal))
+		Foreground(lightDark(charmtone.Smoke, charmtone.Char))
 	legend := subdued.
 		BorderStyle(lipgloss.RoundedBorder()).
-		BorderForeground(charmtone.Charcoal).
+		BorderForeground(charmtone.Char).
 		Padding(0, 2).
 		MarginLeft(2)
 	primaryMark := lipgloss.NewStyle().
 		Foreground(lightDark(charmtone.Squid, charmtone.Smoke)).
 		SetString(blackCircle)
 	secondaryMark := primaryMark.
-		Foreground(lightDark(charmtone.Squid, charmtone.Oyster)).
-		SetString(blackCircle)
-	tertiaryMark := primaryMark.
 		Foreground(lightDark(charmtone.Squid, charmtone.Oyster)).
 		SetString(whiteCircle)
 	rightArrowMark := lipgloss.NewStyle().
@@ -79,10 +76,9 @@ func renderGuide() {
 			mark = primaryMark.String()
 		case k.IsSecondary():
 			mark = secondaryMark.String()
-		case k.IsTertiary():
-			mark = tertiaryMark.String()
 		}
-		_, _ = fmt.Fprintf(w,
+		_, _ = fmt.Fprintf(
+			w,
 			"%s %s %s %s",
 			fg.Foreground(k).Render(k.String()),
 			mark,
@@ -91,9 +87,8 @@ func renderGuide() {
 		)
 	}
 
-	// Render main color block.
-	for i := charmtone.Cumin; i < charmtone.Pepper; i++ {
-		k := charmtone.Keys()[i]
+	// Render the main spectrum block in rows of three.
+	for i, k := range charmtone.Spectrum() {
 		renderSwatch(&b, k)
 		if i%3 == 2 {
 			b.WriteRune('\n')
@@ -112,10 +107,10 @@ func renderGuide() {
 
 	// Grayscale block.
 	var grays strings.Builder
-	for i := charmtone.Pepper; i <= charmtone.Butter; i++ {
+	for i := charmtone.Pepper; i <= charmtone.Soda; i++ {
 		k := charmtone.Keys()[i]
 		renderSwatch(&grays, k)
-		if i < charmtone.Butter {
+		if i < charmtone.Soda {
 			grays.WriteRune('\n')
 		}
 	}
@@ -135,7 +130,6 @@ func renderGuide() {
 		strings.Join([]string{
 			primaryMark.String() + subdued.Render(" Primary"),
 			secondaryMark.String() + subdued.Render(" Secondary"),
-			tertiaryMark.String() + subdued.Render(" Tertiary"),
 		}, "  "),
 	)
 
@@ -168,11 +162,13 @@ func renderGuide() {
 		// Uni -> Coral -> Tuna -> Violet -> Malibu -> Turtle
 		block = block.Width(fullWidth)
 		buf := strings.Builder{}
-		fmt.Fprint(&buf, blendKeys(fullWidth, charmtone.Uni,
+		fmt.Fprint(&buf, blendKeys(
+			fullWidth, charmtone.Uni,
 			charmtone.Coral, charmtone.Tuna, charmtone.Violet,
 			charmtone.Malibu, charmtone.Turtle,
 		))
-		fmt.Fprint(&buf, "\n",
+		fmt.Fprint(
+			&buf, "\n",
 			block.Render(
 				s.Render("Uni")+rightArrowMark.String()+
 					s.Render("Coral")+rightArrowMark.String()+
@@ -185,7 +181,28 @@ func renderGuide() {
 		fmt.Fprint(&grads, "\n\n", lipgloss.JoinHorizontal(lipgloss.Top, gap, buf.String()))
 	}
 
-	// Join Greys and legend.
+	// Charples block: render below the gradients in the middle column,
+	// starting on the same row as Smoke in the grayscale column. Charple
+	// appears here a second time and is marked as a brand primary. Butter
+	// and Ice live in a third column to the right, next to Jelly and Darple
+	// respectively; both are outside the spectrum.
+	var charples strings.Builder
+	charpleKeys := charmtone.Charples()
+	for i, k := range charpleKeys {
+		renderSwatch(&charples, k)
+		if i < len(charpleKeys)-1 {
+			charples.WriteRune('\n')
+		}
+	}
+	var ends strings.Builder
+	renderSwatch(&ends, charmtone.Butter)
+	ends.WriteRune('\n')
+	renderSwatch(&ends, charmtone.Ice)
+	charplesRow := lipgloss.JoinHorizontal(lipgloss.Top, charples.String(), " ", ends.String())
+	fmt.Fprint(&grads, "\n\n", charplesRow)
+
+	// Join the grayscale column with the gradient/charples column so the
+	// first gradient row sits at the top of the grayscale ramp.
 	fmt.Fprint(&b, lipgloss.JoinHorizontal(lipgloss.Top, grays.String(), " ", grads.String()))
 
 	fmt.Fprint(&b, "\n\n", legendBlock, "\n\n")

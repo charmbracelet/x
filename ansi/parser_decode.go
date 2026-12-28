@@ -196,7 +196,7 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 			fallthrough
 		case ParamsState:
 			if c >= '0' && c <= '9' {
-				if p != nil {
+				if p != nil && p.paramsLen < len(p.params) {
 					if p.params[p.paramsLen] == parser.MissingParam {
 						p.params[p.paramsLen] = 0
 					}
@@ -208,13 +208,13 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 			}
 
 			if c == ':' {
-				if p != nil {
+				if p != nil && p.paramsLen < len(p.params) {
 					p.params[p.paramsLen] |= parser.HasMoreFlag
 				}
 			}
 
 			if c == ';' || c == ':' {
-				if p != nil {
+				if p != nil && p.paramsLen < len(p.params) {
 					p.paramsLen++
 					if p.paramsLen < len(p.params) {
 						p.params[p.paramsLen] = parser.MissingParam
@@ -236,7 +236,7 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 
 			if p != nil {
 				// Increment the last parameter
-				if p.paramsLen > 0 && p.paramsLen < len(p.params)-1 ||
+				if p.paramsLen > 0 && p.paramsLen < len(p.params) ||
 					p.paramsLen == 0 && len(p.params) > 0 && p.params[0] != parser.MissingParam {
 					p.paramsLen++
 				}
@@ -315,6 +315,10 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 				// Cancel the sequence
 				return b[:i], 0, i, NormalState
 			case ST:
+				if continuesRune(b, i) {
+					// Data, part of a UTF-8 character.
+					break
+				}
 				if HasOscPrefix(b) {
 					// Ensure we parse the OSC command number
 					parseOscCmd(p)
@@ -419,6 +423,17 @@ func HasPmPrefix[T string | []byte](b T) bool {
 		(len(b) > 1 && b[0] == ESC && b[1] == '^')
 }
 
+// continuesRune reports whether b[i] continues a UTF-8 character that starts
+// before it.
+func continuesRune[T string | []byte](b T, i int) bool {
+	for j := i - 1; j >= 0 && j > i-utf8.UTFMax; j-- {
+		if utf8.RuneStart(b[j]) {
+			return utf8ByteLen(b[j]) > i-j
+		}
+	}
+	return false
+}
+
 // HasStPrefix returns true if the given byte slice has a ST prefix.
 func HasStPrefix[T string | []byte](b T) bool {
 	return (len(b) > 0 && b[0] == ST) ||
@@ -437,13 +452,13 @@ func FirstGraphemeCluster[T string | []byte](b T, m Method) (T, int) {
 	case string:
 		cluster := graphemes.FromString(b).First()
 		if m == WcWidth {
-			return T(cluster), wcOptions.StringWidth(cluster)
+			return T(cluster), wcClusterWidth(cluster)
 		}
 		return T(cluster), dwOptions.String(cluster)
 	case []byte:
 		cluster := graphemes.FromBytes(b).First()
 		if m == WcWidth {
-			return T(cluster), wcOptions.StringWidth(string(cluster))
+			return T(cluster), wcClusterWidth(cluster)
 		}
 		return T(cluster), dwOptions.Bytes(cluster)
 	}
@@ -460,7 +475,7 @@ type Cmd int
 // range of 0x3C-0x3F.
 // Zero is returned if the sequence does not have a prefix.
 func (c Cmd) Prefix() byte {
-	return byte(parser.Prefix(int(c)))
+	return byte(parser.Prefix(int(c))) //nolint:gosec
 }
 
 // Intermediate returns the unpacked intermediate byte of the CSI sequence.
@@ -469,12 +484,12 @@ func (c Cmd) Prefix() byte {
 // ',', '-', '.', '/'.
 // Zero is returned if the sequence does not have an intermediate byte.
 func (c Cmd) Intermediate() byte {
-	return byte(parser.Intermediate(int(c)))
+	return byte(parser.Intermediate(int(c))) //nolint:gosec
 }
 
 // Final returns the unpacked command byte of the CSI sequence.
 func (c Cmd) Final() byte {
-	return byte(parser.Command(int(c)))
+	return byte(parser.Command(int(c))) //nolint:gosec
 }
 
 // Command packs a command with the given prefix, intermediate, and final. A

@@ -12,6 +12,8 @@ var (
 	_ encoding.TextUnmarshaler = &Options{}
 )
 
+// Stringish is a type constraint for types that are either a string or a
+// byte slice.
 type Stringish interface{ string | []byte }
 
 // Options represents a Kitty Graphics Protocol options.
@@ -23,10 +25,16 @@ type Options struct {
 	// [Animate], [Compose].
 	Action byte
 
-	// Quite mode (q=0) is the quiet mode. Can be either zero, one, or two
+	// Quite is the kitty graphics quiet mode.
+	//
+	// Deprecated: misspelled field, use [Options.Quiet] instead. Any non-zero
+	// Quite overrides Quiet.
+	Quite byte
+
+	// Quiet mode (q=0) is the quiet mode. Can be either zero, one, or two
 	// where zero is the default, 1 suppresses OK responses, and 2 suppresses
 	// both OK and error responses.
-	Quite byte
+	Quiet byte
 
 	// Transmission options.
 
@@ -74,6 +82,7 @@ type Options struct {
 	// zero or one. When true, the image is transmitted in chunks. Each chunk
 	// must be a multiple of 4, and up to [MaxChunkSize] bytes. Each chunk must
 	// have the m=1 option except for the last chunk which must have m=0.
+	// When parsed, it is true for m=1, a chunk that more chunks follow.
 	Chunk bool
 
 	// ChunkFormatter is the function used to format each chunk when
@@ -119,8 +128,8 @@ type Options struct {
 	// with Unicode [Placeholder] to display images.
 	VirtualPlacement bool
 
-	// DoNotMoveCursor (C=0) whether to move the cursor after displaying the
-	// image.
+	// DoNotMoveCursor (C=1) whether to leave the cursor where it is after
+	// displaying the image.
 	DoNotMoveCursor bool
 
 	// ParentID (P=0) is the parent image ID. The parent ID is the ID of the
@@ -173,8 +182,13 @@ func (o *Options) Options() (opts []string) {
 		opts = append(opts, fmt.Sprintf("f=%d", o.Format))
 	}
 
+	quiet := o.Quiet
 	if o.Quite > 0 {
-		opts = append(opts, fmt.Sprintf("q=%d", o.Quite))
+		// handle deprecated Quite field.
+		quiet = o.Quite
+	}
+	if quiet > 0 {
+		opts = append(opts, fmt.Sprintf("q=%d", quiet))
 	}
 
 	if o.ID > 0 {
@@ -314,7 +328,7 @@ func (o *Options) UnmarshalText(text []byte) error {
 				d = d + ' ' // to lowercase
 			}
 			o.Delete = d
-		case "i", "q", "p", "I", "f", "s", "v", "S", "O", "m", "x", "y", "z", "w", "h", "X", "Y", "c", "r", "U", "P", "Q":
+		case "i", "q", "p", "I", "f", "s", "v", "S", "O", "m", "x", "y", "z", "w", "h", "X", "Y", "c", "r", "U", "C", "P", "Q":
 			v, err := strconv.Atoi(ps[1])
 			if err != nil {
 				continue
@@ -324,7 +338,7 @@ func (o *Options) UnmarshalText(text []byte) error {
 			case "i":
 				o.ID = v
 			case "q":
-				o.Quite = byte(v)
+				o.Quiet = byte(v) //nolint:gosec
 			case "p":
 				o.PlacementID = v
 			case "I":
@@ -340,7 +354,7 @@ func (o *Options) UnmarshalText(text []byte) error {
 			case "O":
 				o.Offset = v
 			case "m":
-				o.Chunk = v == 0 || v == 1
+				o.Chunk = v == 1
 			case "x":
 				o.X = v
 			case "y":
@@ -361,6 +375,8 @@ func (o *Options) UnmarshalText(text []byte) error {
 				o.Rows = v
 			case "U":
 				o.VirtualPlacement = v == 1
+			case "C":
+				o.DoNotMoveCursor = v == 1
 			case "P":
 				o.ParentID = v
 			case "Q":

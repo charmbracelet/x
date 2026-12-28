@@ -3,6 +3,8 @@ package vt
 import (
 	"image/color"
 	"io"
+	"sync/atomic"
+	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/ultraviolet/screen"
@@ -38,18 +40,22 @@ type Emulator struct {
 
 	// Terminal modes.
 	modes ansi.Modes
+	// Modes checked for every character or line, kept in step with modes by
+	// setMode so that checking them doesn't cost a map lookup.
+	autoWrap, lineFeedNewLine, originMode bool
 
 	// The last written character.
 	lastChar rune // either ansi.Rune or ansi.Grapheme
-	// A slice of runes to compose a grapheme.
-	grapheme []rune
+	// The bytes of a grapheme cluster still being composed. Bytes rather than
+	// runes, so the segmenter can read the buffer without a conversion on
+	// every character.
+	grapheme []byte
+	// clusters interns the non-ASCII grapheme clusters printed.
+	clusters map[string]clusterInfo
 
 	// The ANSI parser to use.
 	parser *ansi.Parser
-	// The last parser state.
-	lastState parser.State
-
-	cb Callbacks
+	cb     Callbacks
 
 	// The terminal's icon name and title.
 	iconName, title string
@@ -67,12 +73,17 @@ type Emulator struct {
 	gl, gr  int
 	gsingle int // temporarily select GL or GR
 
-	// Indicates if the terminal is closed.
-	closed bool
+	// Indicates if the terminal is closed. Atomic, since Read is not
+	// serialized with Close by [SafeEmulator].
+	closed atomic.Bool
 
 	// atPhantom indicates if the cursor is out of bounds.
 	// When true, and a character is written, the cursor is moved to the next line.
 	atPhantom bool
+
+	// reference makes the emulator take no fast paths, for tests to compare
+	// them with the plain implementations.
+	reference bool
 }
 
 var _ Terminal = (*Emulator)(nil)
@@ -168,29 +179,33 @@ func (e *Emulator) WidthMethod() uv.WidthMethod {
 }
 
 // Draw implements the [uv.Drawable] interface.
+//
+// It paints the entire visible screen, not just the lines that changed
+// since the last write: most hosts (including Bubble Tea) rebuild the frame
+// every render pass and diff it themselves, so an incremental paint here
+// would make content vanish between writes.
 func (e *Emulator) Draw(scr uv.Screen, area uv.Rectangle) {
 	bg := uv.EmptyCell
 	bg.Style.Bg = e.BackgroundColor()
 	screen.FillArea(scr, &bg, area)
-	for y := range e.Touched() {
-		if y < 0 || y >= e.Height() {
-			continue
-		}
+	// One cell is reused for every cell drawn, rather than allocating a copy
+	// of each: screens copy the cells they are given.
+	var c uv.Cell
+	for y := 0; y < e.Height(); y++ {
 		for x := 0; x < e.Width(); {
 			w := 1
-			cell := e.CellAt(x, y)
-			if cell != nil {
-				cell = cell.Clone()
-				if cell.Width > 1 {
-					w = cell.Width
+			if cell := e.CellAt(x, y); cell != nil {
+				c = *cell
+				if c.Width > 1 {
+					w = c.Width
 				}
-				if cell.Style.Bg == nil && e.bgColor != nil {
-					cell.Style.Bg = e.bgColor
+				if c.Style.Bg == nil && e.bgColor != nil {
+					c.Style.Bg = e.bgColor
 				}
-				if cell.Style.Fg == nil && e.fgColor != nil {
-					cell.Style.Fg = e.fgColor
+				if c.Style.Fg == nil && e.fgColor != nil {
+					c.Style.Fg = e.fgColor
 				}
-				scr.SetCell(x+area.Min.X, y+area.Min.Y, cell)
+				scr.SetCell(x+area.Min.X, y+area.Min.Y, &c)
 			}
 			x += w
 		}
@@ -211,6 +226,18 @@ func (e *Emulator) Width() int {
 func (e *Emulator) CursorPosition() uv.Position {
 	x, y := e.scr.CursorPosition()
 	return uv.Pos(x, y)
+}
+
+// CursorHidden reports whether the cursor is currently hidden. Full-screen
+// TUIs hide the cursor constantly, and a host that renders the cursor on
+// top of this emulator must respect that or it will show a phantom cursor.
+func (e *Emulator) CursorHidden() bool {
+	return e.scr.cur.Hidden
+}
+
+// CursorStyle returns the current cursor style and whether it is blinking.
+func (e *Emulator) CursorStyle() (style CursorStyle, blink bool) {
+	return e.scr.cur.Style, !e.scr.cur.Steady
 }
 
 // Resize resizes the terminal.
@@ -249,7 +276,7 @@ func (e *Emulator) Resize(width int, height int) {
 
 // Read reads data from the terminal input buffer.
 func (e *Emulator) Read(p []byte) (n int, err error) {
-	if e.closed {
+	if e.closed.Load() {
 		return 0, io.EOF
 	}
 
@@ -258,38 +285,58 @@ func (e *Emulator) Read(p []byte) (n int, err error) {
 
 // Close closes the terminal.
 func (e *Emulator) Close() error {
-	if e.closed {
+	if !e.closed.CompareAndSwap(false, true) {
 		return nil
 	}
 
-	e.closed = true
-	return e.pw.CloseWithError(io.EOF)
+	return e.pw.CloseWithError(io.EOF) //nolint:wrapcheck
 }
 
 // Write writes data to the terminal output buffer.
 func (e *Emulator) Write(p []byte) (n int, err error) {
-	if e.closed {
+	if e.closed.Load() {
 		return 0, io.ErrClosedPipe
 	}
 
-	for i := range p {
-		e.parser.Advance(p[i])
-		state := e.parser.State()
-		// flush grapheme if we transitioned to a non-utf8 state or we have
-		// written the whole byte slice.
-		if len(e.grapheme) > 0 {
-			if (e.lastState == parser.GroundState && state != parser.Utf8State) || i == len(p)-1 {
-				e.flushGrapheme()
+	for i := 0; i < len(p); {
+		// Runs of printable ASCII outside of any sequence are by far the most
+		// common input, and are printed without going through the parser one
+		// byte at a time.
+		if !e.reference && e.parser.State() == parser.GroundState {
+			if b := p[i]; printableASCII(rune(b)) {
+				j := i + 1
+				for j < len(p) && printableASCII(rune(p[j])) {
+					j++
+				}
+				e.printASCII(p[i:j])
+				i = j
+				continue
+			} else if b >= 0xC2 && b <= 0xF4 {
+				// So is a complete, valid UTF-8 character, which the parser
+				// would collect a byte at a time and print the same way.
+				// Partial and invalid ones are left to the parser.
+				if r, n := utf8.DecodeRune(p[i:]); n > 1 {
+					e.handlePrint(r)
+					i += n
+					continue
+				}
 			}
 		}
-		e.lastState = state
+		e.parser.Advance(p[i])
+		i++
+	}
+	// Flush the last cluster once the whole slice is written. Every sequence
+	// handler flushes on its own way in, so a cluster only has to survive
+	// until either the next printable character extends it or the write ends.
+	if len(e.grapheme) > 0 {
+		e.flushGrapheme()
 	}
 	return len(p), nil
 }
 
 // WriteString writes a string to the terminal output buffer.
 func (e *Emulator) WriteString(s string) (n int, err error) {
-	return e.Write([]byte(s)) //nolint:wrapcheck
+	return e.Write([]byte(s))
 }
 
 // InputPipe returns the terminal's input pipe.
@@ -302,17 +349,28 @@ func (e *Emulator) InputPipe() io.Writer {
 // If bracketed paste mode is enabled, the text is bracketed with the
 // appropriate escape sequences.
 func (e *Emulator) Paste(text string) {
-	if e.isModeSet(ansi.ModeBracketedPaste) {
-		_, _ = io.WriteString(e.pw, ansi.BracketedPasteStart)
-		defer io.WriteString(e.pw, ansi.BracketedPasteEnd) //nolint:errcheck
-	}
+	e.sendInput(pasteSequence(text, e.isModeSet(ansi.ModeBracketedPaste)))
+}
 
-	_, _ = io.WriteString(e.pw, text)
+// pasteSequence returns the bytes pasting text sends to the program.
+func pasteSequence(text string, bracketed bool) string {
+	if bracketed {
+		return ansi.BracketedPasteStart + text + ansi.BracketedPasteEnd
+	}
+	return text
 }
 
 // SendText sends arbitrary text to the terminal.
 func (e *Emulator) SendText(text string) {
-	_, _ = io.WriteString(e.pw, text)
+	e.sendInput(text)
+}
+
+// sendInput writes s to the input pipe. Empty writes are skipped, as they
+// would block until the next read.
+func (e *Emulator) sendInput(s string) {
+	if s != "" {
+		_, _ = io.WriteString(e.pw, s)
+	}
 }
 
 // SendKeys sends multiple keys to the terminal.
@@ -418,7 +476,7 @@ func (e *Emulator) IndexedColor(i int) color.Color {
 	c := e.colors[i]
 	if c == nil {
 		// Return the default color.
-		return ansi.IndexedColor(i) //nolint:gosec
+		return ansi.IndexedColor(i)
 	}
 
 	return c
@@ -443,4 +501,50 @@ func (e *Emulator) logf(format string, v ...any) {
 	if e.logger != nil {
 		e.logger.Printf(format, v...)
 	}
+}
+
+// Scrollback returns the scrollback buffer for the main screen.
+// Returns nil if the terminal is in alternate screen mode, as the alternate
+// screen typically doesn't use scrollback.
+func (e *Emulator) Scrollback() *Scrollback {
+	// Return main screen's scrollback only
+	return e.scrs[0].Scrollback()
+}
+
+// ScrollbackLen returns the number of lines in the scrollback buffer.
+func (e *Emulator) ScrollbackLen() int {
+	sb := e.Scrollback()
+	if sb == nil {
+		return 0
+	}
+	return sb.Len()
+}
+
+// ScrollbackCellAt returns the cell at the given position in the scrollback buffer.
+// x is the column, y is the line index (0 = oldest line in scrollback).
+// Returns nil if position is out of bounds.
+func (e *Emulator) ScrollbackCellAt(x, y int) *uv.Cell {
+	sb := e.Scrollback()
+	if sb == nil {
+		return nil
+	}
+	return sb.CellAt(x, y)
+}
+
+// SetScrollbackSize sets the maximum number of lines in the scrollback buffer.
+func (e *Emulator) SetScrollbackSize(maxLines int) {
+	e.scrs[0].SetScrollbackSize(maxLines)
+}
+
+// ClearScrollback clears the scrollback buffer.
+func (e *Emulator) ClearScrollback() {
+	sb := e.Scrollback()
+	if sb != nil {
+		sb.Clear()
+	}
+}
+
+// IsAltScreen returns whether the terminal is in alternate screen mode.
+func (e *Emulator) IsAltScreen() bool {
+	return e.scr == &e.scrs[1]
 }
