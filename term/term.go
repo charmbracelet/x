@@ -1,5 +1,9 @@
-// Package term provides a platform-independent interfaces for interacting with
-// Terminal and TTY devices.
+// Package term provides platform-independent interfaces for interacting with
+// terminals and TTY devices.
+//
+// For functions that take a file descriptor (fd), use [os.File.Fd] on the
+// stream you want to query or configure. For example, use os.Stdin.Fd() for
+// keyboard input and os.Stdout.Fd() or os.Stderr.Fd() for terminal output.
 package term
 
 // State contains platform-specific state of a terminal.
@@ -36,9 +40,19 @@ func Restore(fd uintptr, oldState *State) error {
 	return restore(fd, oldState)
 }
 
-// GetSize returns the visible dimensions of the given terminal.
+// GetSize returns the visible dimensions of the terminal connected to fd.
 //
 // These dimensions don't include any scrollback buffer height.
+//
+// For example, standard output may be redirected to a file or pipe, so
+// check the error before using the dimensions.
+//
+//	width, height, err := term.GetSize(os.Stdout.Fd())
+//	if err != nil {
+//		fmt.Fprintln(os.Stderr, err)
+//		return
+//	}
+//	fmt.Printf("%dx%d\n", width, height)
 func GetSize(fd uintptr) (width, height int, err error) {
 	return getSize(fd)
 }
