@@ -504,7 +504,7 @@ func isBreakpoint(r rune, breakpoints string, wordStart bool) bool {
 }
 
 func isAlphanumeric(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r)
+	return unicode.IsLetter(r) || unicode.IsNumber(r)
 }
 
 func runeContainsAny(r rune, s string) bool {

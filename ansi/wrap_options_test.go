@@ -23,6 +23,7 @@ func TestWrapOptions(t *testing.T) {
 		"list marker":                {"- item", 6, "", "- item"},
 		"hyphen in a word":           {"a well-known", 8, "", "a well-\nknown"},
 		"hyphen after wide letters":  {"foo 日本-bar", 9, "", "foo 日本-\nbar"},
+		"hyphen after a fraction":    {"a ½-inch", 4, "", "a ½-\ninch"},
 		"hyphen after a digit":       {"foo 12-bar", 8, "", "foo 12-\nbar"},
 	} {
 		t.Run(name, func(t *testing.T) {
