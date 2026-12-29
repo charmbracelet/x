@@ -120,7 +120,8 @@ func hardwrap(m Method, s string, limit int, preserveSpace bool) string {
 // account for wide-characters in the string.
 // The breakpoints string is a list of characters that are considered
 // breakpoints for word wrapping. A hyphen (-) is always considered a
-// breakpoint.
+// breakpoint, other than before the first letter or digit of a word, as in
+// "--option".
 //
 // Note: breakpoints must be a string of 1-cell wide rune characters.
 //
@@ -134,7 +135,8 @@ func Wordwrap(s string, limit int, breakpoints string) string {
 // account for wide-characters in the string.
 // The breakpoints string is a list of characters that are considered
 // breakpoints for word wrapping. A hyphen (-) is always considered a
-// breakpoint.
+// breakpoint, other than before the first letter or digit of a word, as in
+// "--option".
 //
 // Note: breakpoints must be a string of 1-cell wide rune characters.
 //
@@ -157,6 +159,10 @@ func wordwrap(m Method, s string, limit int, breakpoints string) string {
 		wordLen  int
 		pstate   = parser.GroundState // initial state
 		b        = []byte(s)
+
+		// wordStart reports whether the word has no letter or digit yet. A line
+		// does not break after a hyphen there, as in "--option" or "(-v)".
+		wordStart = true
 	)
 
 	addSpace := func() {
@@ -207,9 +213,12 @@ func wordwrap(m Method, s string, limit int, breakpoints string) string {
 			if r != utf8.RuneError && unicode.IsSpace(r) && r != nbsp {
 				addWord()
 				space.WriteRune(r)
+				wordStart = true
 			} else if bytes.ContainsAny(cluster, breakpoints) {
 				addBreakpoint(cluster, width)
+				wordStart = true
 			} else {
+				wordStart = wordStart && !isAlphanumeric(r)
 				word.Write(cluster)
 				wordLen += width
 				if curWidth+space.Len()+wordLen > limit &&
@@ -238,14 +247,16 @@ func wordwrap(m Method, s string, limit int, breakpoints string) string {
 
 				addWord()
 				addNewline()
+				wordStart = true
 			case unicode.IsSpace(r):
 				addWord()
 				space.WriteByte(b[i])
-			case r == '-':
-				fallthrough
-			case runeContainsAny(r, breakpoints):
+				wordStart = true
+			case isBreakpoint(r, breakpoints, wordStart):
 				addBreakpoint(b[i:i+1], 1)
+				wordStart = r != '-'
 			default:
+				wordStart = wordStart && !isAlphanumeric(r)
 				word.WriteByte(b[i])
 				wordLen++
 				if curWidth+space.Len()+wordLen > limit &&
@@ -274,7 +285,8 @@ func wordwrap(m Method, s string, limit int, breakpoints string) string {
 // boundaries if necessary. This will preserve ANSI escape codes and will
 // account for wide-characters in the string. The breakpoints string is a list
 // of characters that are considered breakpoints for word wrapping. A hyphen
-// (-) is always considered a breakpoint.
+// (-) is always considered a breakpoint, other than before the first letter or
+// digit of a word, as in "--option".
 //
 // Note: breakpoints must be a string of 1-cell wide rune characters.
 //
@@ -287,7 +299,8 @@ func Wrap(s string, limit int, breakpoints string) string {
 // boundaries if necessary. This will preserve ANSI escape codes and will
 // account for wide-characters in the string. The breakpoints string is a list
 // of characters that are considered breakpoints for word wrapping. A hyphen
-// (-) is always considered a breakpoint.
+// (-) is always considered a breakpoint, other than before the first letter or
+// digit of a word, as in "--option".
 //
 // Note: breakpoints must be a string of 1-cell wide rune characters.
 //
@@ -310,6 +323,10 @@ func wrap(m Method, s string, limit int, breakpoints string) string {
 		curWidth   int                  // written width of the line
 		wordLen    int                  // word buffer len without ANSI escape codes
 		pstate     = parser.GroundState // initial state
+
+		// wordStart reports whether the word has no letter or digit yet. A line
+		// does not break after a hyphen there, as in "--option" or "(-v)".
+		wordStart = true
 	)
 
 	addSpace := func() {
@@ -375,12 +392,15 @@ func wrap(m Method, s string, limit int, breakpoints string) string {
 				addWord()
 				space.WriteRune(r)
 				spaceWidth += width
+				wordStart = true
 			case strings.ContainsAny(cluster, breakpoints) && fits(width):
 				addSpace()
 				addWord()
 				buf.WriteString(cluster)
 				curWidth += width
+				wordStart = true
 			default:
+				wordStart = wordStart && !isAlphanumeric(r)
 				if wordLen+width > limit {
 					// Hardwrap the word if it's too long
 					addWord()
@@ -418,16 +438,20 @@ func wrap(m Method, s string, limit int, breakpoints string) string {
 
 				addWord()
 				addNewline()
+				wordStart = true
 			case unicode.IsSpace(r):
 				addWord()
 				space.WriteRune(r)
 				spaceWidth++
-			case (r == '-' || runeContainsAny(r, breakpoints)) && fits(1):
+				wordStart = true
+			case isBreakpoint(r, breakpoints, wordStart) && fits(1):
 				addSpace()
 				addWord()
 				buf.WriteRune(r)
 				curWidth++
+				wordStart = r != '-'
 			default:
+				wordStart = wordStart && !isAlphanumeric(r)
 				if curWidth == limit {
 					addNewline()
 				}
@@ -468,6 +492,19 @@ func wrap(m Method, s string, limit int, breakpoints string) string {
 	addWord()
 
 	return buf.String()
+}
+
+// isBreakpoint reports whether a line can break after r. A hyphen before the
+// first letter or digit of a word is part of it.
+func isBreakpoint(r rune, breakpoints string, wordStart bool) bool {
+	if r == '-' {
+		return !wordStart
+	}
+	return runeContainsAny(r, breakpoints)
+}
+
+func isAlphanumeric(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r)
 }
 
 func runeContainsAny(r rune, s string) bool {
