@@ -446,3 +446,19 @@ func TestGlobMatch_folderVersusFileAgain(t *testing.T) {
 		t.Errorf("Expected %v, got %v", expected, r)
 	}
 }
+
+func TestGlobMatch_asterisksBacktrack(t *testing.T) {
+	tests := []struct {
+		pattern string
+		path    []string
+	}{
+		{"**/a/b", []string{"x", "a", "c", "a", "b"}},
+		{"**/a/b", []string{"a", "a", "b"}},
+		{"a/**/b/c", []string{"a", "x", "b", "y", "b", "c"}},
+	}
+	for _, tt := range tests {
+		if r := ParsePattern(tt.pattern, nil).Match(tt.path, false); r != Exclude {
+			t.Errorf("%s %v: expected %v, got %v", tt.pattern, tt.path, Exclude, r)
+		}
+	}
+}

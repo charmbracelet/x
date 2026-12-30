@@ -121,19 +121,30 @@ func (p *pattern) simpleNameMatch(path []string, isDir bool) bool {
 }
 
 func (p *pattern) globMatch(path []string, isDir bool) bool {
+	return p.matchSegments(p.pattern, path, isDir)
+}
+
+func (p *pattern) matchSegments(segments, path []string, isDir bool) bool {
 	matched := false
-	canTraverse := false
-	for i, pattern := range p.pattern {
+	for i, pattern := range segments {
 		if pattern == "" {
-			canTraverse = false
 			continue
 		}
 		if pattern == zeroToManyDirs {
-			if i == len(p.pattern)-1 {
+			if i == len(segments)-1 {
 				break
 			}
-			canTraverse = true
-			continue
+			if segments[i+1] == zeroToManyDirs {
+				continue // consecutive "**" are the same as one
+			}
+			// Try the rest of the pattern at every depth: the first match
+			// of the next segment isn't necessarily the right one.
+			for j := range path {
+				if p.matchSegments(segments[i+1:], path[j:], isDir) {
+					return true
+				}
+			}
+			return false
 		}
 		if strings.Contains(pattern, zeroToManyDirs) {
 			return false
@@ -141,31 +152,14 @@ func (p *pattern) globMatch(path []string, isDir bool) bool {
 		if len(path) == 0 {
 			return false
 		}
-		if canTraverse {
-			canTraverse = false
-			for len(path) > 0 {
-				e := path[0]
-				path = path[1:]
-				if match, err := filepath.Match(pattern, e); err != nil {
-					return false
-				} else if match {
-					matched = true
-					break
-				} else if len(path) == 0 {
-					// if nothing left then fail
-					matched = false
-				}
-			}
-		} else {
-			if match, err := filepath.Match(pattern, path[0]); err != nil || !match {
-				return false
-			}
-			matched = true
-			path = path[1:]
-			// files matching dir globs, don't match
-			if len(path) == 0 && i < len(p.pattern)-1 {
-				matched = false
-			}
+		if match, err := filepath.Match(pattern, path[0]); err != nil || !match {
+			return false
+		}
+		matched = true
+		path = path[1:]
+		// files matching dir globs, don't match
+		if len(path) == 0 && i < len(segments)-1 {
+			matched = false
 		}
 	}
 	if matched && p.dirOnly && !isDir && len(path) == 0 {
