@@ -217,3 +217,29 @@ func TestMatches_Integration(t *testing.T) {
 		t.Error("Matches() should return true for Request()-set etag without quotes")
 	}
 }
+
+func TestMatches_RFC9110(t *testing.T) {
+	tests := []struct {
+		name    string
+		headers []string
+		want    bool
+	}{
+		{"weak etag", []string{`W/"abc123"`}, true},
+		{"list", []string{`"def456", "abc123"`}, true},
+		{"multiple header lines", []string{`"def456"`, `"abc123"`}, true},
+		{"any", []string{"*"}, true},
+		{"list without match", []string{`"def456", W/"ghi789"`}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "http://example.com", nil)
+			for _, header := range tt.headers {
+				req.Header.Add("If-None-Match", header)
+			}
+			if got := Matches(req, "abc123"); got != tt.want {
+				t.Errorf("Matches() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
