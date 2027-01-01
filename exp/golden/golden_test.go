@@ -17,6 +17,11 @@ func TestRequireWithLineBreaks(t *testing.T) {
 	RequireEqual(t, []byte("foo\nbar\nbaz\n"))
 }
 
+func TestRequireWithCarriageReturns(t *testing.T) {
+	*update = false
+	RequireEqual(t, []byte("foo\r\nbar\r\r\nbaz\n"))
+}
+
 func TestTypes(t *testing.T) {
 	*update = false
 

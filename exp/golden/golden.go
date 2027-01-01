@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -44,7 +45,7 @@ func RequireEqual[T []byte | string](tb testing.TB, out T) {
 
 	goldenStr := normalizeWindowsLineBreaks(string(goldenBts))
 	goldenStr = escapeSeqs(goldenStr)
-	outStr := escapeSeqs(string(out))
+	outStr := escapeSeqs(normalizeWindowsLineBreaks(string(out)))
 
 	diff := udiff.Unified("golden", "run", goldenStr, outStr)
 	if diff != "" {
@@ -73,11 +74,14 @@ func escapeSeqs(in string) string {
 	return strings.Join(s, "\n")
 }
 
+var windowsLineBreak = regexp.MustCompile(`\r+\n`)
+
 // normalizeWindowsLineBreaks replaces all \r\n with \n.
-// This is needed because Git for Windows checks out with \r\n by default.
+// This is needed because Git for Windows checks out with \r\n by default, so a
+// \r\n in the output can't be told apart from one in the golden file.
 func normalizeWindowsLineBreaks(str string) string {
 	if runtime.GOOS == "windows" {
-		return strings.ReplaceAll(str, "\r\n", "\n")
+		return windowsLineBreak.ReplaceAllString(str, "\n")
 	}
 	return str
 }
