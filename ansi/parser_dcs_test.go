@@ -34,6 +34,17 @@ func TestDcsSequence(t *testing.T) {
 			},
 		},
 		{
+			name:  "utf8_containing_st",
+			input: "\x1bP1$t✳\x9c",
+			expected: []any{
+				dcsSequence{
+					Cmd:    't' | '$'<<parser.IntermedShift,
+					Params: Params{1},
+					Data:   []byte("✳"),
+				},
+			},
+		},
+		{
 			name:  "parse",
 			input: "\x1bP0;1|17/ab\x9c",
 			expected: []any{

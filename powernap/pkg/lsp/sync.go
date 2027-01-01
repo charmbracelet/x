@@ -175,24 +175,45 @@ func (m *TextDocumentSyncManager) applyIncrementalChange(doc *Document, change p
 		return fmt.Errorf("invalid end line: %d", partial.Range.End.Line)
 	}
 
-	// Calculate the start and end positions in the document
-	var startPos uint32
-	for i := uint32(0); i < partial.Range.Start.Line; i++ {
-		startPos += uint32(len(lines[i])) + 1 //nolint:gosec
+	// Characters are counted in the negotiated position encoding, not bytes.
+	offset := func(pos protocol.Position) int {
+		var n int
+		for i := uint32(0); i < pos.Line; i++ {
+			n += len(lines[i]) + 1
+		}
+		return n + m.byteOffsetInLine(strings.TrimSuffix(lines[pos.Line], "\r"), pos.Character)
 	}
-	startPos += partial.Range.Start.Character
-
-	var endPos uint32
-	for i := uint32(0); i < partial.Range.End.Line; i++ {
-		endPos += uint32(len(lines[i])) + 1 //nolint:gosec
-	}
-	endPos += partial.Range.End.Character
+	startPos, endPos := offset(partial.Range.Start), offset(partial.Range.End)
 
 	// Apply the partial
 	newContent := doc.Content[:startPos] + partial.Text + doc.Content[endPos:]
 	doc.Content = newContent
 
 	return nil
+}
+
+// byteOffsetInLine converts a character offset in the negotiated position
+// encoding to a byte offset in line, clamped to the end of the line.
+func (m *TextDocumentSyncManager) byteOffsetInLine(line string, character uint32) int {
+	switch m.client.GetOffsetEncoding() {
+	case UTF8:
+		// No snapping to a rune start: the server splices the same bytes, so
+		// matching it keeps both copies identical.
+		return min(int(character), len(line))
+	case UTF32:
+		var n uint32
+		for i := range line {
+			if n == character {
+				return i
+			}
+			n++
+		}
+		return len(line)
+	case UTF16:
+		fallthrough
+	default:
+		return PositionToByteOffset(line, character)
+	}
 }
 
 // CreateFullDocumentChange creates a change event for full document sync.

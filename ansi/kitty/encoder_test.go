@@ -31,6 +31,23 @@ func TestEncoder_Encode(t *testing.T) {
 		verify  func([]byte) error
 	}{
 		{
+			name: "RGBA format with transparency",
+			encoder: Encoder{
+				Format: RGBA,
+			},
+			img: func() image.Image {
+				img := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+				img.SetNRGBA(0, 0, color.NRGBA{R: 255, G: 0, B: 0, A: 128})
+				return img
+			}(),
+			verify: func(got []byte) error {
+				if expected := []byte{255, 0, 0, 128}; !bytes.Equal(got, expected) {
+					t.Errorf("unexpected RGBA output\ngot:  %v\nwant: %v", got, expected)
+				}
+				return nil
+			},
+		},
+		{
 			name: "nil image",
 			encoder: Encoder{
 				Format: RGBA,

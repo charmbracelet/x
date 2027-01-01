@@ -152,6 +152,16 @@ func TestDecoder_Decode(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "RGBA format with transparency",
+			decoder: Decoder{Format: RGBA, Width: 1, Height: 1},
+			input:   []byte{255, 0, 0, 128},
+			want: func() image.Image {
+				img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+				img.Set(0, 0, color.NRGBA{R: 255, G: 0, B: 0, A: 128})
+				return img
+			}(),
+		},
+		{
 			name: "default format (RGBA)",
 			decoder: Decoder{
 				Width:  1,
