@@ -1,29 +1,26 @@
 name: generate
 
 on:
-  push:
-    branches:
-      - "main"
-  workflow_dispatch: {}
+  pull_request:
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version: stable
-          cache: true
       - run: ./scripts/dependabot
       - run: ./scripts/builds
-      - uses: stefanzweifel/git-auto-commit-action@v7
-        with:
-          commit_message: "ci: auto-update configuration"
-          branch: main
-          commit_user_name: actions-user
-          commit_user_email: actions@github.com
+      - name: Check that the generated files are up to date
+        run: |
+          git add --all .github
+          if ! git diff --cached --exit-code; then
+            echo "::error::Run ./scripts/dependabot and ./scripts/builds, then commit the result."
+            exit 1
+          fi
