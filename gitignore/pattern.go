@@ -25,11 +25,11 @@ import (
 type MatchResult int
 
 const (
-	// NoMatch defines the no match outcome of a match check
+	// NoMatch defines the no match outcome of a match check.
 	NoMatch MatchResult = iota
-	// Exclude defines an exclusion of a file as a result of a match check
+	// Exclude defines an exclusion of a file as a result of a match check.
 	Exclude
-	// Include defines an explicit inclusion of a file as a result of a match check
+	// Include defines an explicit inclusion of a file as a result of a match check.
 	Include
 )
 
@@ -100,9 +100,8 @@ func (p *pattern) Match(path []string, isDir bool) MatchResult {
 
 	if p.inclusion {
 		return Include
-	} else {
-		return Exclude
 	}
+	return Exclude
 }
 
 func (p *pattern) simpleNameMatch(path []string, isDir bool) bool {
@@ -143,18 +142,10 @@ func (p *pattern) globMatch(path []string, isDir bool) bool {
 		}
 		if canTraverse {
 			canTraverse = false
-			for len(path) > 0 {
-				e := path[0]
-				path = path[1:]
-				if match, err := filepath.Match(pattern, e); err != nil {
-					return false
-				} else if match {
-					matched = true
-					break
-				} else if len(path) == 0 {
-					// if nothing left then fail
-					matched = false
-				}
+			var err error
+			path, matched, err = skipToMatch(pattern, path)
+			if err != nil {
+				return false
 			}
 		} else {
 			if match, err := filepath.Match(pattern, path[0]); err != nil || !match {
@@ -172,4 +163,19 @@ func (p *pattern) globMatch(path []string, isDir bool) bool {
 		matched = false
 	}
 	return matched
+}
+
+// skipToMatch drops the elements of path up to and including the first one that
+// matches the pattern.
+func skipToMatch(pattern string, path []string) (rest []string, matched bool, err error) {
+	for i, e := range path {
+		match, err := filepath.Match(pattern, e)
+		if err != nil {
+			return nil, false, err //nolint:wrapcheck // only checked for nil
+		}
+		if match {
+			return path[i+1:], true, nil
+		}
+	}
+	return nil, false, nil
 }

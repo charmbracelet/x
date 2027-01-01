@@ -15,19 +15,20 @@
 // This file was originally part of https://github.com/go-git/go-git/blob/main/plumbing/format/gitattributes
 // and has been modified to provide a simplified matcher that works with a single pattern.
 
+// Package gitignore matches paths against gitignore patterns.
 package gitignore
 
-// Matcher defines a matcher for a single gitignore pattern
+// Matcher defines a matcher for a single gitignore pattern.
 type Matcher struct {
 	pattern Pattern
 }
 
-// NewMatcher constructs a new simple matcher for a single pattern
+// NewMatcher constructs a new simple matcher for a single pattern.
 func NewMatcher(pattern Pattern) *Matcher {
 	return &Matcher{pattern: pattern}
 }
 
-// Match matches the given path against the single pattern
+// Match matches the given path against the single pattern.
 func (m *Matcher) Match(path []string, isDir bool) bool {
 	match := m.pattern.Match(path, isDir)
 	return match == Exclude
