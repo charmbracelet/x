@@ -32,17 +32,10 @@ func cut(m Method, s string, left, right int) string {
 		return ""
 	}
 
-	truncate := Truncate
-	truncateLeft := TruncateLeft
-	if m == WcWidth {
-		truncate = TruncateWc
-		truncateLeft = TruncateWc
-	}
-
 	if left == 0 {
-		return truncate(s, right, "")
+		return truncate(m, s, right, "")
 	}
-	return truncateLeft(truncate(s, right, ""), left, "")
+	return truncateLeft(m, truncate(m, s, right, ""), left, "")
 }
 
 // Truncate truncates a string to a given length, adding a tail to the end if
