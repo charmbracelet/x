@@ -13,18 +13,23 @@ import (
 func TestAppSendToOtherProgram(t *testing.T) {
 	m1 := &connectedModel{
 		name: "m1",
+		rcvd: make(chan ping, 10),
 	}
 	m2 := &connectedModel{
 		name: "m2",
+		rcvd: make(chan ping, 10),
 	}
 
-	tm1 := teatest.NewTestModel(t, m1, teatest.WithInitialTermSize(70, 30))
+	// Render only when quitting, as the number of frames depends on timing.
+	oneFrame := teatest.WithProgramOptions(tea.WithFPS(1))
+
+	tm1 := teatest.NewTestModel(t, m1, teatest.WithInitialTermSize(70, 30), oneFrame)
 	t.Cleanup(func() {
 		if err := tm1.Quit(); err != nil {
 			t.Fatal(err)
 		}
 	})
-	tm2 := teatest.NewTestModel(t, m2, teatest.WithInitialTermSize(70, 30))
+	tm2 := teatest.NewTestModel(t, m2, teatest.WithInitialTermSize(70, 30), oneFrame)
 	t.Cleanup(func() {
 		if err := tm2.Quit(); err != nil {
 			t.Fatal(err)
@@ -33,8 +38,12 @@ func TestAppSendToOtherProgram(t *testing.T) {
 	m1.programs = append(m1.programs, tm2)
 	m2.programs = append(m2.programs, tm1)
 
+	// Update blocks until the other program takes the ping, so only one of them
+	// may send at a time.
 	tm1.Type("pp")
+	m2.waitForPings(t, 2)
 	tm2.Type("pppp")
+	m1.waitForPings(t, 4)
 
 	tm1.Type("q")
 	tm2.Type("q")
@@ -53,6 +62,19 @@ type connectedModel struct {
 	name     string
 	programs []interface{ Send(tea.Msg) }
 	msgs     []string
+	rcvd     chan ping
+}
+
+func (m *connectedModel) waitForPings(tb testing.TB, n int) {
+	tb.Helper()
+	timeout := time.After(5 * time.Second)
+	for i := range n {
+		select {
+		case <-m.rcvd:
+		case <-timeout:
+			tb.Fatalf("%s received %d pings, expected %d", m.name, i, n)
+		}
+	}
 }
 
 type ping string
@@ -78,6 +100,7 @@ func (m *connectedModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ping:
 		fmt.Printf("rcvd ping %q on %s\n", msg, m.name)
 		m.msgs = append(m.msgs, string(msg))
+		m.rcvd <- msg
 	}
 	return m, nil
 }
