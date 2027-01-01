@@ -242,7 +242,7 @@ func parseKittyKeyboard(params ansi.Params) (Event Event) {
 				code := p.Param(1) // CSI u has a default value of 1
 				key, foundKey = kittyKeyMap[code]
 				if !foundKey {
-					r := rune(code)
+					r := rune(code) //nolint:gosec // params fit in 31 bits
 					if !utf8.ValidRune(r) {
 						r = utf8.RuneError
 					}
@@ -252,7 +252,7 @@ func parseKittyKeyboard(params ansi.Params) (Event Event) {
 
 			case 2:
 				// shifted key + base key
-				if b := rune(p.Param(1)); unicode.IsPrint(b) {
+				if b := rune(p.Param(1)); unicode.IsPrint(b) { //nolint:gosec // params fit in 31 bits
 					// XXX: When alternate key reporting is enabled, the protocol
 					// can return 3 things, the unicode codepoint of the key,
 					// the shifted codepoint of the key, and the standard
@@ -265,7 +265,7 @@ func parseKittyKeyboard(params ansi.Params) (Event Event) {
 
 			case 1:
 				// shifted key
-				if s := rune(p.Param(1)); unicode.IsPrint(s) {
+				if s := rune(p.Param(1)); unicode.IsPrint(s) { //nolint:gosec // params fit in 31 bits
 					// XXX: We swap keys here because we want the shifted key
 					// to be the Rune that is returned by the event.
 					// For example, shift+a should produce "A" not "a".
@@ -298,7 +298,7 @@ func parseKittyKeyboard(params ansi.Params) (Event Event) {
 			}
 		case 2:
 			if code := p.Param(0); code != 0 {
-				key.Text += string(rune(code))
+				key.Text += string(rune(code)) //nolint:gosec // params fit in 31 bits
 			}
 		}
 

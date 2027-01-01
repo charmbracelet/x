@@ -224,7 +224,7 @@ func (p *Parser) parseCsi(b []byte) (int, Event) {
 			paramsLen++
 			if paramsLen < len(params) {
 				// Don't overflow the params slice
-				params[paramsLen] = parser.MissingParam
+				params[paramsLen] = parser.MissingParam //nolint:gosec // checked above
 			}
 		}
 	}
@@ -274,7 +274,7 @@ func (p *Parser) parseCsi(b []byte) (int, Event) {
 		if !ok || value == -1 {
 			break
 		}
-		return i, ModeReportEvent{Mode: ansi.DECMode(mode), Value: ansi.ModeSetting(value)}
+		return i, ModeReportEvent{Mode: ansi.DECMode(mode), Value: ansi.ModeSetting(value)} //nolint:gosec // settings are 0 to 4
 	case 'c' | '?'<<parser.PrefixShift:
 		// Primary Device Attributes
 		return i, parsePrimaryDevAttrs(pa)
@@ -390,7 +390,7 @@ func (p *Parser) parseCsi(b []byte) (int, Event) {
 		if !ok || val == -1 {
 			break
 		}
-		return i, ModeReportEvent{Mode: ansi.ANSIMode(mode), Value: ansi.ModeSetting(val)}
+		return i, ModeReportEvent{Mode: ansi.ANSIMode(mode), Value: ansi.ModeSetting(val)} //nolint:gosec // settings are 0 to 4
 	case 'u':
 		// Kitty keyboard protocol & CSI u (fixterms)
 		if paramsLen == 0 {
@@ -418,7 +418,7 @@ func (p *Parser) parseCsi(b []byte) (int, Event) {
 			nil,
 			uint16(vk), //nolint:gosec // Vk wVirtualKeyCode
 			uint16(sc), //nolint:gosec // Sc wVirtualScanCode
-			rune(uc),   // Uc UnicodeChar
+			rune(uc),   //nolint:gosec // Uc UnicodeChar
 			kd == 1,    // Kd bKeyDown
 			uint32(cs), //nolint:gosec // Cs dwControlKeyState
 			rc,         // Rc wRepeatCount
@@ -816,7 +816,7 @@ func (p *Parser) parseDcs(b []byte) (int, Event) {
 			paramsLen++
 			if paramsLen < len(params) {
 				// Don't overflow the params slice
-				params[paramsLen] = parser.MissingParam
+				params[paramsLen] = parser.MissingParam //nolint:gosec // checked above
 			}
 		}
 	}

@@ -9,7 +9,7 @@ func parseXTermModifyOtherKeys(params ansi.Params) Event {
 	xmod, _, _ := params.Param(1, 1)
 	xrune, _, _ := params.Param(2, 1)
 	mod := KeyMod(xmod - 1)
-	r := rune(xrune)
+	r := rune(xrune) //nolint:gosec // params fit in 31 bits
 
 	switch r {
 	case ansi.BS:

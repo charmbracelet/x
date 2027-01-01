@@ -163,7 +163,7 @@ func mouseEvent(p uint32, e xwindows.MouseEventRecord) (ev Event) {
 	if e.ControlKeyState&(xwindows.LEFT_CTRL_PRESSED|xwindows.RIGHT_CTRL_PRESSED) != 0 {
 		mod |= ModCtrl
 	}
-	if e.ControlKeyState&(xwindows.SHIFT_PRESSED) != 0 {
+	if e.ControlKeyState&xwindows.SHIFT_PRESSED != 0 {
 		mod |= ModShift
 	}
 
@@ -204,7 +204,7 @@ func mouseEvent(p uint32, e xwindows.MouseEventRecord) (ev Event) {
 }
 
 func highWord(data uint32) uint16 {
-	return uint16((data & 0xFFFF0000) >> 16) //nolint:gosec
+	return uint16((data & 0xFFFF0000) >> 16)
 }
 
 func readNConsoleInputs(console windows.Handle, maxEvents uint32) ([]xwindows.InputRecord, error) {
@@ -304,7 +304,7 @@ func (p *Parser) parseWin32InputKeyEvent(state *win32InputState, vkc uint16, _ u
 
 		if state != nil {
 			// Collect ANSI escape code.
-			state.ansiBuf[state.ansiIdx] = byte(r)
+			state.ansiBuf[state.ansiIdx] = byte(r) //nolint:gosec // a byte of an escape sequence
 			state.ansiIdx++
 			if state.ansiIdx <= 2 {
 				// We haven't received enough bytes to determine if this is an
@@ -579,13 +579,13 @@ func translateControlKeyState(cks uint32) (m KeyMod) {
 func keyEventString(vkc, sc uint16, r rune, keyDown bool, cks uint32, repeatCount uint16) string {
 	var s strings.Builder
 	s.WriteString("vkc: ")
-	s.WriteString(fmt.Sprintf("%d, 0x%02x", vkc, vkc))
+	fmt.Fprintf(&s, "%d, 0x%02x", vkc, vkc)
 	s.WriteString(", sc: ")
-	s.WriteString(fmt.Sprintf("%d, 0x%02x", sc, sc))
+	fmt.Fprintf(&s, "%d, 0x%02x", sc, sc)
 	s.WriteString(", r: ")
-	s.WriteString(fmt.Sprintf("%q", r))
+	fmt.Fprintf(&s, "%q", r)
 	s.WriteString(", down: ")
-	s.WriteString(fmt.Sprintf("%v", keyDown))
+	fmt.Fprintf(&s, "%v", keyDown)
 	s.WriteString(", cks: [")
 	if cks&xwindows.LEFT_ALT_PRESSED != 0 {
 		s.WriteString("left alt, ")
@@ -615,6 +615,6 @@ func keyEventString(vkc, sc uint16, r rune, keyDown bool, cks uint32, repeatCoun
 		s.WriteString("enhanced key, ")
 	}
 	s.WriteString("], repeat count: ")
-	s.WriteString(fmt.Sprintf("%d", repeatCount))
+	fmt.Fprintf(&s, "%d", repeatCount)
 	return s.String()
 }
