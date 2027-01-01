@@ -3,17 +3,17 @@ module github.com/charmbracelet/x/examples
 go 1.26.0
 
 require (
-	charm.land/bubbletea/v2 v2.0.6
-	charm.land/lipgloss/v2 v2.0.3
+	charm.land/bubbletea/v2 v2.4.2
+	charm.land/lipgloss/v2 v2.1.2
 	github.com/charmbracelet/colorprofile v0.4.3
-	github.com/charmbracelet/lipgloss v1.1.0
-	github.com/charmbracelet/x/ansi v0.12.3
+	github.com/charmbracelet/lipgloss v1.1.1
+	github.com/charmbracelet/x/ansi v0.12.4
 	github.com/charmbracelet/x/cellbuf v0.0.15
 	github.com/charmbracelet/x/exp/toner v0.0.0-20250602202920-5fecc56e9a94
 	github.com/charmbracelet/x/input v0.3.7
 	github.com/charmbracelet/x/mosaic v0.0.0-20250313150240-c09addb0e197
 	github.com/charmbracelet/x/vttest v0.0.0-20260428131021-72ac42529b04
-	github.com/creack/pty v1.1.24
+	github.com/creack/pty v1.1.25
 	github.com/lucasb-eyer/go-colorful v1.5.0
 )
 
