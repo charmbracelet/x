@@ -3,7 +3,7 @@ module github.com/charmbracelet/x/ansi
 go 1.26.0
 
 require (
-	github.com/bits-and-blooms/bitset v1.30.1
+	github.com/bits-and-blooms/bitset v1.30.3
 	github.com/clipperhouse/displaywidth v0.11.0
 	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/lucasb-eyer/go-colorful v1.5.0
