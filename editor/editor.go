@@ -15,6 +15,9 @@ import (
 const (
 	defaultEditor        = "nano"
 	defaultEditorWindows = "notepad"
+
+	vim  = "vim"
+	nvim = "nvim"
 )
 
 // Option defines an editor option.
@@ -32,7 +35,7 @@ func OpenAtLine(n int) Option { return LineNumber(n) }
 // [number] is less than line 1, the file will be opened at line 1.
 func LineNumber(number int) Option {
 	number = max(1, number)
-	plusLineEditors := []string{"vi", "vim", "nvim", "nano", "emacs", "kak", "gedit"}
+	plusLineEditors := []string{"vi", vim, nvim, "nano", "emacs", "kak", "gedit"}
 	return func(editor, filename string) ([]string, bool) {
 		if slices.Contains(plusLineEditors, editor) {
 			return []string{fmt.Sprintf("+%d", number)}, false
@@ -51,7 +54,7 @@ func LineNumber(number int) Option {
 func EndOfLine() Option {
 	return func(editor, _ string) (args []string, pathInArgs bool) {
 		switch editor {
-		case "vim", "nvim":
+		case vim, nvim:
 			return []string{"+norm! $"}, false
 		}
 		return nil, false
@@ -64,7 +67,7 @@ func EndOfLine() Option {
 func AtPosition(line, column int) Option {
 	line = max(line, 1)
 	column = max(column, 1)
-	vimLike := []string{"vi", "vim", "nvim"}
+	vimLike := []string{"vi", vim, nvim}
 	return func(editor, filename string) (args []string, pathInArgs bool) {
 		if slices.Contains(vimLike, editor) {
 			return []string{fmt.Sprintf("+call cursor(%d,%d)", line, column)}, false

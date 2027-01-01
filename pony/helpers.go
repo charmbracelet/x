@@ -155,7 +155,8 @@ func Section(header string, headerColor color.Color, children ...Element) Elemen
 		headerText = headerText.ForegroundColor(headerColor).Bold()
 	}
 
-	items := []Element{headerText}
+	items := make([]Element, 0, len(children)+1)
+	items = append(items, headerText)
 	items = append(items, children...)
 	return NewVStack(items...)
 }

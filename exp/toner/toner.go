@@ -1,3 +1,4 @@
+// Package toner colorizes ANSI escape sequences using charm tones.
 package toner
 
 import (
@@ -100,7 +101,7 @@ func writeColorize[T []byte | string](w io.Writer, p T) (n int, err error) {
 
 		m, err := io.WriteString(w, s)
 		if err != nil {
-			return n, err
+			return n, err //nolint:wrapcheck // the error of the writer
 		}
 
 		n += m

@@ -422,9 +422,9 @@ func (m *Mosaic) invertImage(img image.Image) image.Image {
 		for x := 0; x < width; x++ {
 			r8, g8, b8, a8 := img.At(x+bounds.Min.X, y+bounds.Min.Y).RGBA()
 			result.Set(x, y, color.RGBA{
-				R: uint8(255 - (r8 >> 8)), //nolint:gosec,mnd
-				G: uint8(255 - (g8 >> 8)), //nolint:gosec,mnd
-				B: uint8(255 - (b8 >> 8)), //nolint:gosec,mnd
+				R: uint8(255 - (r8 >> 8)), //nolint:mnd
+				G: uint8(255 - (g8 >> 8)), //nolint:mnd
+				B: uint8(255 - (b8 >> 8)), //nolint:mnd
 				A: uint8(a8 >> 8),         //nolint:gosec,mnd
 			})
 		}

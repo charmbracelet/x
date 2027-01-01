@@ -146,7 +146,7 @@ func ansiColor(code int) color.Color {
 			{85, 255, 255, 255},  // bright cyan
 			{255, 255, 255, 255}, // bright white
 		}
-		return colors[code-8]
+		return colors[code-8] //nolint:gosec // code is 8 to 15
 	}
 
 	// 16-231: 216 color cube
@@ -155,10 +155,10 @@ func ansiColor(code int) color.Color {
 		r := (code / 36) * 51
 		g := ((code % 36) / 6) * 51
 		b := (code % 6) * 51
-		return color.RGBA{uint8(r), uint8(g), uint8(b), 255} //nolint:gosec // values bounded to 0-255
+		return color.RGBA{uint8(r), uint8(g), uint8(b), 255}
 	}
 
 	// 232-255: grayscale
 	gray := 8 + (code-232)*10
-	return color.RGBA{uint8(gray), uint8(gray), uint8(gray), 255} //nolint:gosec // value bounded to 0-255
+	return color.RGBA{uint8(gray), uint8(gray), uint8(gray), 255}
 }
