@@ -87,6 +87,15 @@ func stringWidth(m Method, s string) int {
 	)
 
 	for i := 0; i < len(s); i++ {
+		// A printable ASCII byte followed by another ASCII byte, or by nothing,
+		// is a grapheme of its own and one cell wide under either method, so it
+		// needs no segmenting. A UTF-8 byte after it could join it, as in 1️⃣.
+		if pstate == parser.GroundState && s[i] >= 0x20 && s[i] < 0x7f &&
+			(i+1 == len(s) || s[i+1] < utf8.RuneSelf) {
+			width++
+			continue
+		}
+
 		state, action := parser.Table.Transition(pstate, s[i])
 		if action == parser.PrintAction || state == parser.Utf8State {
 			if m == WcWidth {
@@ -96,6 +105,15 @@ func stringWidth(m Method, s string) int {
 				r, size := utf8.DecodeRuneInString(s[i:])
 				width += wcRuneWidth(r)
 				i += size - 1
+				pstate = parser.GroundState
+				continue
+			}
+
+			// Text up to the next control or escape is measured in one go:
+			// segmenting it from its start finds the clusters one by one would.
+			if j, ok := textEnd(s, i); ok && j > i {
+				width += dwOptions.String(s[i:j])
+				i = j - 1
 				pstate = parser.GroundState
 				continue
 			}
@@ -116,4 +134,32 @@ func stringWidth(m Method, s string) int {
 	}
 
 	return width
+}
+
+// textEnd returns where the text that starts at s[i] ends: at the first C0 or
+// C1 control, DEL, or the end of s, a boundary of every cluster. It returns
+// false when an invalid UTF-8 byte comes first, which segmenting can join to
+// the cluster before it.
+func textEnd(s string, i int) (int, bool) {
+	for i < len(s) {
+		b := s[i]
+		if b < utf8.RuneSelf {
+			if b < 0x20 || b == 0x7f {
+				return i, true
+			}
+			i++
+			continue
+		}
+
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			return i, false
+		}
+		if r < 0xa0 {
+			return i, true
+		}
+		i += size
+	}
+
+	return i, true
 }
