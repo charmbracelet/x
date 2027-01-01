@@ -277,10 +277,12 @@ func (m *Mosaic) createPixelBlock(img image.Image, x, y int) *pixelBlock {
 func (m *Mosaic) findBestRepresentation(block *pixelBlock, availableBlocks []block) {
 	// Simple case: use only foreground/background colors.
 	if m.useFgBgOnly {
-		// Just use the upper half block with top pixels as background and bottom as foreground.
+		// Just use the upper half block: it is drawn in the foreground
+		// color, so the top pixels are the foreground and the bottom
+		// pixels show through as the background.
 		block.BestSymbol = '▀'
-		block.BestBgColor = m.averageColors(block.Pixels[0][0], block.Pixels[0][1])
-		block.BestFgColor = m.averageColors(block.Pixels[1][0], block.Pixels[1][1])
+		block.BestFgColor = m.averageColors(block.Pixels[0][0], block.Pixels[0][1])
+		block.BestBgColor = m.averageColors(block.Pixels[1][0], block.Pixels[1][1])
 		return
 	}
 
