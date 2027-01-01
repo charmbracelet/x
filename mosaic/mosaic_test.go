@@ -60,3 +60,23 @@ func loadImage(path string) (image.Image, error) {
 	}
 	return png.Decode(f)
 }
+
+func TestRenderIgnoreBlockSymbols(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	red := [4]uint8{255, 0, 0, 255}
+	blue := [4]uint8{0, 0, 255, 255}
+	for x := 0; x < 2; x++ {
+		copy(img.Pix[img.PixOffset(x, 0):], red[:])
+		copy(img.Pix[img.PixOffset(x, 1):], blue[:])
+	}
+
+	mosaic := New().Width(2).Height(2).IgnoreBlockSymbols(true)
+	result := mosaic.Render(img)
+	// The upper half block is drawn in the foreground color, so the top
+	// row (red) must be the foreground and the bottom row (blue) the
+	// background.
+	expected := "\x1b[38;2;255;0;0;48;2;0;0;255m▀\x1b[m\n"
+	if result != expected {
+		t.Errorf("Render() = %q, want %q", result, expected)
+	}
+}
