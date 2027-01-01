@@ -166,7 +166,7 @@ func decodeSequence[T string | []byte](m Method, b T, state State, p *Parser) (s
 			}
 			if c > US && c < DEL {
 				// An ASCII base may belong to a larger cluster, such as a keycap.
-				if m == GraphemeWidth && i+1 < len(b) && b[i+1] >= 0xC0 {
+				if joinsNext(m, b[i:]) {
 					seq, width = FirstGraphemeCluster(b[i:], m)
 					return seq, width, len(seq), NormalState
 				}
@@ -448,6 +448,19 @@ func HasStPrefix[T string | []byte](b T) bool {
 // HasEscPrefix returns true if the given byte slice has an ESC prefix.
 func HasEscPrefix[T string | []byte](b T) bool {
 	return len(b) > 0 && b[0] == ESC
+}
+
+// joinsNext reports whether the ASCII character that b starts with may be joined
+// by what follows it, as in "1️⃣". Wcwidth counts characters one by one, so it
+// doesn't matter there.
+func joinsNext[T string | []byte](m Method, b T) bool {
+	return m != WcWidth && len(b) > 1 && b[1] >= 0xC0
+}
+
+// startsCluster reports whether b has to be read as a grapheme cluster rather
+// than a byte at a time.
+func startsCluster[T string | []byte](m Method, b T, state parser.State, action parser.Action) bool {
+	return state == parser.Utf8State || action == parser.PrintAction && joinsNext(m, b)
 }
 
 // FirstGraphemeCluster returns the first grapheme cluster in the given string
