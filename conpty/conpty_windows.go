@@ -94,7 +94,7 @@ func NewWithPipes(inPipeRead, inPipeWrite, outPipeRead, outPipeWrite uintptr, w 
 		outPipeRead:  windows.Handle(outPipeRead),
 	}
 
-	if err := windows.CreatePseudoConsole(c.size, windows.Handle(inPipeRead), windows.Handle(outPipeWrite), uint32(flags), c.hpc); err != nil {
+	if err := windows.CreatePseudoConsole(c.size, windows.Handle(inPipeRead), windows.Handle(outPipeWrite), uint32(flags), c.hpc); err != nil { //nolint:gosec // bit flags
 		return nil, fmt.Errorf("failed to create pseudo console: %w", err)
 	}
 
@@ -102,62 +102,62 @@ func NewWithPipes(inPipeRead, inPipeWrite, outPipeRead, outPipeWrite uintptr, w 
 	// 1. Pseudo console setup
 	c.attrList, err = windows.NewProcThreadAttributeList(1)
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // callers may compare it
 	}
 
 	if err := c.attrList.Update(
 		windows.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
-		unsafe.Pointer(*c.hpc),
+		unsafe.Pointer(*c.hpc), //nolint:govet // the handle itself is the value
 		unsafe.Sizeof(*c.hpc),
 	); err != nil {
 		return nil, fmt.Errorf("failed to update proc thread attributes for pseudo console: %w", err)
 	}
 
-	return c, err
+	return c, nil
 }
 
 // Fd returns the ConPty handle.
-func (p *ConPty) Fd() uintptr {
-	return uintptr(*p.hpc)
+func (c *ConPty) Fd() uintptr {
+	return uintptr(*c.hpc)
 }
 
 // Close closes the ConPty device.
-func (p *ConPty) Close() error {
+func (c *ConPty) Close() error {
 	var err error
-	p.closeOnce.Do(func() {
+	c.closeOnce.Do(func() {
 		// Ensure that we have the PTY-end of the pipes closed.
-		_ = windows.CloseHandle(p.inPipeRead)
-		_ = windows.CloseHandle(p.outPipeWrite)
-		if p.attrList != nil {
-			p.attrList.Delete()
+		_ = windows.CloseHandle(c.inPipeRead)
+		_ = windows.CloseHandle(c.outPipeWrite)
+		if c.attrList != nil {
+			c.attrList.Delete()
 		}
-		windows.ClosePseudoConsole(*p.hpc)
+		windows.ClosePseudoConsole(*c.hpc)
 		err = errors.Join(
-			windows.CloseHandle(p.inPipeWrite),
-			windows.CloseHandle(p.outPipeRead),
+			windows.CloseHandle(c.inPipeWrite),
+			windows.CloseHandle(c.outPipeRead),
 		)
 	})
 	return err
 }
 
 // InPipeReadFd returns the ConPty input pipe read file descriptor handle.
-func (p *ConPty) InPipeReadFd() uintptr {
-	return uintptr(p.inPipeRead)
+func (c *ConPty) InPipeReadFd() uintptr {
+	return uintptr(c.inPipeRead)
 }
 
 // InPipeWriteFd returns the ConPty input pipe write file descriptor handle.
-func (p *ConPty) InPipeWriteFd() uintptr {
-	return uintptr(p.inPipeWrite)
+func (c *ConPty) InPipeWriteFd() uintptr {
+	return uintptr(c.inPipeWrite)
 }
 
 // OutPipeReadFd returns the ConPty output pipe read file descriptor handle.
-func (p *ConPty) OutPipeReadFd() uintptr {
-	return uintptr(p.outPipeRead)
+func (c *ConPty) OutPipeReadFd() uintptr {
+	return uintptr(c.outPipeRead)
 }
 
 // OutPipeWriteFd returns the ConPty output pipe write file descriptor handle.
-func (p *ConPty) OutPipeWriteFd() uintptr {
-	return uintptr(p.outPipeWrite)
+func (c *ConPty) OutPipeWriteFd() uintptr {
+	return uintptr(c.outPipeWrite)
 }
 
 // Write safely writes bytes to master end of the ConPty.
@@ -176,7 +176,7 @@ func (c *ConPty) Read(p []byte) (n int, err error) {
 
 // Resize resizes the pseudo-console.
 func (c *ConPty) Resize(w int, h int) error {
-	size := windows.Coord{X: int16(w), Y: int16(h)}
+	size := windows.Coord{X: int16(w), Y: int16(h)} //nolint:gosec // sizes fit
 	if err := windows.ResizePseudoConsole(*c.hpc, size); err != nil {
 		return fmt.Errorf("failed to resize pseudo console: %w", err)
 	}
@@ -220,7 +220,7 @@ func (c *ConPty) Spawn(name string, args []string, attr *syscall.ProcAttr) (pid 
 
 	argv0p, err := windows.UTF16PtrFromString(argv0)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, err //nolint:wrapcheck // callers may compare it
 	}
 
 	var cmdline string
@@ -231,14 +231,14 @@ func (c *ConPty) Spawn(name string, args []string, attr *syscall.ProcAttr) (pid 
 	}
 	argvp, err := windows.UTF16PtrFromString(cmdline)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, err //nolint:wrapcheck // callers may compare it
 	}
 
 	var dirp *uint16
 	if len(attr.Dir) != 0 {
 		dirp, err = windows.UTF16PtrFromString(attr.Dir)
 		if err != nil {
-			return 0, 0, err
+			return 0, 0, err //nolint:wrapcheck // callers may compare it
 		}
 	}
 
@@ -275,7 +275,7 @@ func (c *ConPty) Spawn(name string, args []string, attr *syscall.ProcAttr) (pid 
 		}
 	}
 
-	siEx.ProcThreadAttributeList = c.attrList.List() //nolint:govet // unusedwrite: ProcThreadAttributeList will be read in syscall
+	siEx.ProcThreadAttributeList = c.attrList.List()
 	siEx.Cb = uint32(unsafe.Sizeof(*siEx))
 	if attr.Sys != nil && attr.Sys.Token != 0 {
 		err = windows.CreateProcessAsUser(
@@ -309,7 +309,7 @@ func (c *ConPty) Spawn(name string, args []string, attr *syscall.ProcAttr) (pid 
 		return 0, 0, fmt.Errorf("failed to create process: %w", err)
 	}
 
-	defer windows.CloseHandle(pi.Thread)
+	defer windows.CloseHandle(pi.Thread) //nolint:errcheck // nothing to do if it fails
 
 	return int(pi.ProcessId), uintptr(pi.Process), nil
 }

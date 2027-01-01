@@ -68,6 +68,6 @@ func (*ConPty) OutPipeWriteFd() uintptr {
 }
 
 // Spawn implements pty.
-func (c *ConPty) Spawn(name string, args []string, attr *syscall.ProcAttr) (pid int, handle uintptr, err error) {
+func (c *ConPty) Spawn(_ string, _ []string, _ *syscall.ProcAttr) (pid int, handle uintptr, err error) {
 	return 0, 0, ErrUnsupported
 }

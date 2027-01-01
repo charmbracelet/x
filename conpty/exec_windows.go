@@ -10,7 +10,6 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf16"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -25,15 +24,15 @@ func lookExtensions(path, dir string) (string, error) {
 	}
 
 	if dir == "" {
-		return exec.LookPath(path)
+		return exec.LookPath(path) //nolint:wrapcheck // callers may compare it
 	}
 
 	if filepath.VolumeName(path) != "" {
-		return exec.LookPath(path)
+		return exec.LookPath(path) //nolint:wrapcheck // callers may compare it
 	}
 
 	if len(path) > 1 && os.IsPathSeparator(path[0]) {
-		return exec.LookPath(path)
+		return exec.LookPath(path) //nolint:wrapcheck // callers may compare it
 	}
 
 	dirandpath := filepath.Join(dir, path)
@@ -41,7 +40,7 @@ func lookExtensions(path, dir string) (string, error) {
 	// We assume that LookPath will only add file extension.
 	lp, err := exec.LookPath(dirandpath)
 	if err != nil {
-		return "", err
+		return "", err //nolint:wrapcheck // callers may compare it
 	}
 
 	ext := strings.TrimPrefix(lp, dirandpath)
@@ -54,33 +53,7 @@ func execEnvDefault(sys *syscall.SysProcAttr) (env []string, err error) {
 		return syscall.Environ(), nil
 	}
 
-	var block *uint16
-	err = windows.CreateEnvironmentBlock(&block, windows.Token(sys.Token), false)
-	if err != nil {
-		return nil, err
-	}
-
-	defer windows.DestroyEnvironmentBlock(block)
-	blockp := uintptr(unsafe.Pointer(block))
-
-	for {
-		// find NUL terminator
-		end := unsafe.Pointer(blockp)
-		for *(*uint16)(end) != 0 {
-			end = unsafe.Pointer(uintptr(end) + 2)
-		}
-
-		n := (uintptr(end) - uintptr(unsafe.Pointer(blockp))) / 2
-		if n == 0 {
-			// environment block ends with empty string
-			break
-		}
-
-		entry := (*[(1 << 30) - 1]uint16)(unsafe.Pointer(blockp))[:n:n]
-		env = append(env, string(utf16.Decode(entry)))
-		blockp += 2 * (uintptr(len(entry)) + 1)
-	}
-	return env, err
+	return windows.Token(sys.Token).Environ(false) //nolint:wrapcheck // callers may compare it
 }
 
 func isSlash(c uint8) bool {
@@ -90,7 +63,7 @@ func isSlash(c uint8) bool {
 func normalizeDir(dir string) (name string, err error) {
 	ndir, err := syscall.FullPath(dir)
 	if err != nil {
-		return "", err
+		return "", err //nolint:wrapcheck // callers may compare it
 	}
 	if len(ndir) > 2 && isSlash(ndir[0]) && isSlash(ndir[1]) {
 		// dir cannot have \\server\share\path form
@@ -114,35 +87,28 @@ func joinExeDirAndFName(dir, p string) (name string, err error) {
 		// \\server\share\path form
 		return p, nil
 	}
-	if len(p) > 1 && p[1] == ':' {
-		// has drive letter
-		if len(p) == 2 {
-			return "", syscall.EINVAL
-		}
-		if isSlash(p[2]) {
-			return p, nil
-		} else {
-			d, err := normalizeDir(dir)
-			if err != nil {
-				return "", err
-			}
-			if volToUpper(int(p[0])) == volToUpper(int(d[0])) {
-				return syscall.FullPath(d + "\\" + p[2:])
-			} else {
-				return syscall.FullPath(p)
-			}
-		}
-	} else {
-		// no drive letter
-		d, err := normalizeDir(dir)
-		if err != nil {
-			return "", err
-		}
-		if isSlash(p[0]) {
-			return windows.FullPath(d[:2] + p)
-		} else {
-			return windows.FullPath(d + "\\" + p)
-		}
+	if len(p) == 2 && p[1] == ':' {
+		// drive letter without a path
+		return "", syscall.EINVAL
+	}
+	hasDrive := len(p) > 2 && p[1] == ':'
+	if hasDrive && isSlash(p[2]) {
+		return p, nil
+	}
+
+	d, err := normalizeDir(dir)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case hasDrive && volToUpper(int(p[0])) == volToUpper(int(d[0])):
+		return syscall.FullPath(d + "\\" + p[2:]) //nolint:wrapcheck // callers may compare it
+	case hasDrive:
+		return syscall.FullPath(p) //nolint:wrapcheck // callers may compare it
+	case isSlash(p[0]):
+		return windows.FullPath(d[:2] + p) //nolint:wrapcheck // callers may compare it
+	default:
+		return windows.FullPath(d + "\\" + p) //nolint:wrapcheck // callers may compare it
 	}
 }
 
