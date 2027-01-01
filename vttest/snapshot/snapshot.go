@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -83,34 +84,7 @@ func testdataEq(tb testing.TB, expectedNameSuffix string, actual Snapshotter, cb
 	actualSnap := actual.Snapshot()
 	fp := filepath.Join("testdata", fmt.Sprintf("%s_%s.json", tb.Name(), expectedNameSuffix))
 	if *update {
-		if err := os.MkdirAll(filepath.Dir(fp), 0o750); err != nil { //nolint: mnd
-			tb.Fatal(err)
-		}
-
-		f, err := os.Create(fp)
-		if err != nil {
-			tb.Fatalf("failed to create snapshot file: %v", err)
-		}
-		defer f.Close()
-
-		if err := json.NewEncoder(f).Encode(actualSnap); err != nil {
-			tb.Fatalf("failed to encode snapshot: %v", err)
-		}
-
-		if imgSnap, ok := actual.(Imager); ok {
-			// Create image representation
-			img := imgSnap.Image()
-			fp := filepath.Join("testdata", fmt.Sprintf("%s_%s.png", tb.Name(), expectedNameSuffix))
-			imgFile, err := os.Create(fp)
-			if err != nil {
-				tb.Fatalf("failed to create image file: %v", err)
-			}
-			defer imgFile.Close()
-
-			if err := png.Encode(imgFile, img); err != nil {
-				tb.Fatalf("failed to encode image: %v", err)
-			}
-		}
+		updateTestdata(tb, expectedNameSuffix, fp, actual, actualSnap)
 	}
 
 	expectedSnapFile, err := os.Open(fp)
@@ -124,4 +98,43 @@ func testdataEq(tb testing.TB, expectedNameSuffix string, actual Snapshotter, cb
 	}
 
 	cb(expectedSnap, actualSnap)
+}
+
+func updateTestdata(tb testing.TB, expectedNameSuffix, fp string, actual Snapshotter, actualSnap vttest.Snapshot) {
+	tb.Helper()
+
+	if err := os.MkdirAll(filepath.Dir(fp), 0o750); err != nil { //nolint: mnd
+		tb.Fatal(err)
+	}
+
+	writeFile(tb, fp, "snapshot", func(w io.Writer) error {
+		return json.NewEncoder(w).Encode(actualSnap)
+	})
+
+	if imgSnap, ok := actual.(Imager); ok {
+		// Create image representation
+		img := imgSnap.Image()
+		fp := filepath.Join("testdata", fmt.Sprintf("%s_%s.png", tb.Name(), expectedNameSuffix))
+		writeFile(tb, fp, "image", func(w io.Writer) error {
+			return png.Encode(w, img)
+		})
+	}
+}
+
+func writeFile(tb testing.TB, fp, kind string, encode func(io.Writer) error) {
+	tb.Helper()
+
+	f, err := os.Create(fp)
+	if err != nil {
+		tb.Fatalf("failed to create %s file: %v", kind, err)
+	}
+
+	if err := encode(f); err != nil {
+		_ = f.Close()
+		tb.Fatalf("failed to encode %s: %v", kind, err)
+	}
+
+	if err := f.Close(); err != nil {
+		tb.Fatalf("failed to close %s file: %v", kind, err)
+	}
 }

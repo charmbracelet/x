@@ -71,7 +71,7 @@ func (c *Color) UnmarshalText(text []byte) error {
 
 // Cursor represents the cursor state.
 type Cursor struct {
-	Position Position       `json:"position," yaml:"position"`
+	Position Position       `json:"position" yaml:"position"`
 	Visible  bool           `json:"visible" yaml:"visible"`
 	Color    Color          `json:"color,omitzero" yaml:"color,omitzero"`
 	Style    vt.CursorStyle `json:"style" yaml:"style"`
