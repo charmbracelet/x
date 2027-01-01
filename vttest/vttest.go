@@ -27,7 +27,11 @@ type Terminal struct {
 	Emulator *vt.SafeEmulator
 	tb       testing.TB
 
-	cols, rows  int
+	cols, rows int
+
+	// stateMu guards the fields below. The emulator calls back with its own lock
+	// held, so never call the emulator while holding this one.
+	stateMu     sync.Mutex
 	title       string
 	altScreen   bool
 	ansiModes   map[ansi.ANSIMode]ansi.ModeSetting
@@ -77,18 +81,18 @@ func NewTerminal(tb testing.TB, cols, rows int) (*Terminal, error) {
 	vterm := vt.NewSafeEmulator(cols, rows)
 	vterm.SetCallbacks(vt.Callbacks{
 		Title: func(title string) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			term.title = title
 		},
 		AltScreen: func(alt bool) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			term.altScreen = alt
 		},
 		EnableMode: func(mode ansi.Mode) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			switch m := mode.(type) {
 			case ansi.ANSIMode:
 				term.ansiModes[m] = ansi.ModeSet
@@ -97,8 +101,8 @@ func NewTerminal(tb testing.TB, cols, rows int) (*Terminal, error) {
 			}
 		},
 		DisableMode: func(mode ansi.Mode) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			switch m := mode.(type) {
 			case ansi.ANSIMode:
 				term.ansiModes[m] = ansi.ModeReset
@@ -107,34 +111,34 @@ func NewTerminal(tb testing.TB, cols, rows int) (*Terminal, error) {
 			}
 		},
 		CursorPosition: func(_, newpos uv.Position) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			term.cursorPos = newpos
 		},
 		CursorVisibility: func(visible bool) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			term.cursorVis = visible
 		},
 		CursorStyle: func(style vt.CursorStyle, blink bool) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			term.cursorStyle = style
 			term.cursorBlink = blink
 		},
 		CursorColor: func(color color.Color) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			term.cursorColor = color
 		},
 		BackgroundColor: func(color color.Color) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			term.bgColor = color
 		},
 		ForegroundColor: func(color color.Color) {
-			term.mu.Lock()
-			defer term.mu.Unlock()
+			term.stateMu.Lock()
+			defer term.stateMu.Unlock()
 			term.fgColor = color
 		},
 	})
@@ -246,6 +250,7 @@ func (t *Terminal) Snapshot() Snapshot {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	t.stateMu.Lock()
 	snap := Snapshot{
 		Modes: Modes{
 			ANSI: maps.Clone(t.ansiModes),
@@ -266,6 +271,7 @@ func (t *Terminal) Snapshot() Snapshot {
 		FgColor: Color{t.fgColor},
 		Cells:   make([][]Cell, t.rows),
 	}
+	t.stateMu.Unlock()
 
 	for r := 0; r < t.rows; r++ {
 		snap.Cells[r] = make([]Cell, t.cols)
