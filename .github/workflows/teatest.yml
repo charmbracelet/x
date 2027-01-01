@@ -5,10 +5,19 @@ on:
   push:
     branches:
       - main
+    paths:
+      - exp/teatest/**
+      - '!exp/teatest/v2/**'
+      - .github/workflows/teatest.yml
   pull_request:
     paths:
       - exp/teatest/**
+      - '!exp/teatest/v2/**'
       - .github/workflows/teatest.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -59,5 +68,6 @@ jobs:
     uses: charmbracelet/meta/.github/workflows/lint.yml@main
     with:
       directory: exp/teatest
+      os: '["ubuntu-latest"]'
 
 

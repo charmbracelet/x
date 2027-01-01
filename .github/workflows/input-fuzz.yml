@@ -4,10 +4,17 @@ on:
   push:
     branches:
       - main
+    paths:
+      - input/**
+      - .github/workflows/input-fuzz.yml
   pull_request:
     paths:
       - input/**
       - .github/workflows/input-fuzz.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -24,5 +31,5 @@ jobs:
         with:
           go-version-file: ./input/go.mod
           cache: true
-          cache-dependency-path: ./input.sum
+          cache-dependency-path: ./input/go.sum
       - run: go test -run="^$" -fuzz=FuzzParseSequence -fuzztime=1m -v ./...

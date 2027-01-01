@@ -4,10 +4,17 @@ on:
   push:
     branches:
       - main
+    paths:
+      - term/**
+      - .github/workflows/term-plan9.yml
   pull_request:
     paths:
       - term/**
       - .github/workflows/term-plan9.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
