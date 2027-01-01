@@ -5,7 +5,8 @@ import (
 	"image/color"
 	"os"
 	"os/exec"
-	"sync/atomic"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,33 +91,70 @@ func TestBubbleTeaInlineProgram(t *testing.T) {
 	defer tt.Close()
 
 	cmd := exec.Command(os.Args[0], fmt.Sprintf("-test.run=^%s$", t.Name()))
-	cmd.Env = append(os.Environ(), "GO_TEST_HELPER_PROCESS=1")
+	cmd.Env = append(os.Environ(), "GO_TEST_HELPER_PROCESS=1",
+		// The styles in the output depend on these, and CI has no TERM.
+		"TERM=xterm-256color", "COLORTERM=truecolor", "NO_COLOR=")
 	if err := tt.Start(cmd); err != nil {
 		t.Fatalf("failed to start command: %v", err)
 	}
 
-	var counter atomic.Int32
-
-	go func() {
-		time.Sleep(time.Second)
-		takeSnapshot(t, tt, int(counter.Add(1)))
-		tt.SendText("a")
-		time.Sleep(time.Second)
-		takeSnapshot(t, tt, int(counter.Add(1)))
-		tt.SendText("b")
-		time.Sleep(time.Second)
-		takeSnapshot(t, tt, int(counter.Add(1)))
-		tt.SendText("c")
-		time.Sleep(time.Second)
-		takeSnapshot(t, tt, int(counter.Add(1)))
-	}()
+	// Each snapshot is taken after a tick, and the next key is sent right after
+	// it, well before the next tick.
+	takeSnapshot(t, tt, 1, "Window size changed: 80x24", "Tick count: 0")
+	for i, key := range []string{"a", "b", "c"} {
+		tt.SendText(key)
+		takeSnapshot(t, tt, i+2, fmt.Sprintf("You pressed %q", key), fmt.Sprintf("Tick count: %d", i+1))
+	}
 
 	if err := tt.Wait(cmd); err != nil {
 		t.Fatalf("command failed: %v", err)
 	}
 }
 
-func takeSnapshot(t testing.TB, term *vttest.Terminal, num int) {
+// fixedSnapshot is a snapshot that was already taken.
+type fixedSnapshot vttest.Snapshot
+
+func (s fixedSnapshot) Snapshot() vttest.Snapshot { return vttest.Snapshot(s) }
+
+// takeSnapshot compares the screen once it shows all the given texts and has
+// stopped changing.
+func takeSnapshot(t testing.TB, term *vttest.Terminal, num int, texts ...string) {
 	t.Helper()
-	snapshot.TestdataEqualf(t, fmt.Sprintf("%d", num), term, "snapshot %d does not match expected", num)
+
+	var last string
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		screen := term.Emulator.Render()
+		if screen == last && containsAll(ansi.Strip(screen), texts) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("snapshot %d: screen does not show %q:\n%s", num, texts, ansi.Strip(screen))
+		}
+		last = screen
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	snap := term.Snapshot()
+	if runtime.GOOS == "windows" {
+		// Set by ConPTY itself, not by the program.
+		delete(snap.Modes.DEC, ansi.ModeFocusEvent)
+		delete(snap.Modes.DEC, ansi.ModeWin32Input)
+		if num == 1 && !snap.Cursor.Visible {
+			// ConPTY starts with a repaint of the whole screen, and leaves the
+			// hidden cursor at the end of it until the next frame.
+			snap.Cursor.Position = vttest.Position{X: 13, Y: 4}
+		}
+	}
+
+	snapshot.TestdataEqualf(t, fmt.Sprintf("%d", num), fixedSnapshot(snap), "snapshot %d does not match expected", num)
+}
+
+func containsAll(s string, texts []string) bool {
+	for _, text := range texts {
+		if !strings.Contains(s, text) {
+			return false
+		}
+	}
+	return true
 }
