@@ -64,6 +64,11 @@ func wcRuneWidth(r rune) int {
 		if zeroWidthBMP[r>>6]&(1<<(r&63)) != 0 {
 			return 0
 		}
+		if r >= 0x1160 && r <= 0x11ff || r >= 0xd7b0 && r <= 0xd7ff {
+			// Hangul vowels and final consonants are drawn into the block of
+			// the consonant that starts the syllable.
+			return 0
+		}
 	case isZeroWidthHigh(r):
 		return 0
 	}
