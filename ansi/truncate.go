@@ -4,8 +4,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi/parser"
-	"github.com/clipperhouse/displaywidth"
-	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 
 // Cut the string, without adding any prefix or tail strings. This function is
@@ -256,27 +254,21 @@ func truncateLeft(m Method, s string, n int, prefix string) string {
 	return buf.String()
 }
 
-// ByteToGraphemeRange takes start and stop byte positions and converts them to
-// grapheme-aware char positions.
-// You can use this with [Truncate], [TruncateLeft], and [Cut].
+// ByteToGraphemeRange converts byte offsets to terminal cell positions.
+// ANSI escape sequences do not count toward the width. Offsets inside a
+// grapheme round up to the end of that grapheme.
+// You can use the result with [Truncate], [TruncateLeft], and [Cut].
 func ByteToGraphemeRange(str string, byteStart, byteStop int) (charStart, charStop int) {
-	bytePos, charPos := 0, 0
-	gr := graphemes.FromString(str)
-	for byteStart > bytePos {
-		if !gr.Next() {
-			break
+	bytePos, cellPos := 0, 0
+	advanceTo := func(offset int) int {
+		for bytePos < offset && bytePos < len(str) {
+			_, width, n, _ := DecodeSequence(str[bytePos:], NormalState, nil)
+			bytePos += n
+			cellPos += width
 		}
-		bytePos += len(gr.Value())
-		charPos += max(1, displaywidth.String(gr.Value()))
+		return cellPos
 	}
-	charStart = charPos
-	for byteStop > bytePos {
-		if !gr.Next() {
-			break
-		}
-		bytePos += len(gr.Value())
-		charPos += max(1, displaywidth.String(gr.Value()))
-	}
-	charStop = charPos
+	charStart = advanceTo(byteStart)
+	charStop = advanceTo(byteStop)
 	return charStart, charStop
 }
