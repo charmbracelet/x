@@ -472,13 +472,13 @@ func FirstGraphemeCluster[T string | []byte](b T, m Method) (T, int) {
 		if m == WcWidth {
 			return T(cluster), wcClusterWidth(cluster)
 		}
-		return T(cluster), graphemeWidth(cluster, dwOptions.String(cluster))
+		return T(cluster), clusterWidth(m, cluster, dwOptions.String(cluster))
 	case []byte:
 		cluster := graphemes.FromBytes(b).First()
 		if m == WcWidth {
 			return T(cluster), wcClusterWidth(cluster)
 		}
-		return T(cluster), graphemeWidth(cluster, dwOptions.Bytes(cluster))
+		return T(cluster), clusterWidth(m, cluster, dwOptions.Bytes(cluster))
 	}
 	panic("unreachable")
 }

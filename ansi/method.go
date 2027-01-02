@@ -30,7 +30,9 @@ type Method uint8
 
 // Display width modes.
 const (
+	// WcWidth adds up the characters, joined or not, like most terminals do.
 	WcWidth Method = iota
+	// GraphemeWidth gives a cluster the width of its widest character.
 	GraphemeWidth
 )
 
