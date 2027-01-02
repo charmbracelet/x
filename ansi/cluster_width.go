@@ -1,5 +1,17 @@
 package ansi
 
+// clusterWidth returns the width of a cluster for the methods that segment
+// text, given the width of its widest character.
+func clusterWidth[T string | []byte](m Method, cluster T, widest int) int {
+	switch {
+	case len(cluster) < 2: //nolint:mnd
+		return widest
+	case m >= firstRules:
+		return m.rules().clusterWidth(string(cluster))
+	}
+	return graphemeWidth(cluster, widest)
+}
+
 // graphemeWidth returns the width of a cluster, given the width of its widest
 // character.
 func graphemeWidth[T string | []byte](cluster T, widest int) int {
