@@ -525,6 +525,18 @@ func TestByteToGraphemeRange(t *testing.T) {
 		input  string
 	}{
 		{
+			name:   "styled text",
+			input:  "\x1b[31mred\x1b[0m apple",
+			feed:   [2]int{13, 18},
+			expect: [2]int{4, 9},
+		},
+		{
+			name:   "style change within range",
+			input:  "a\x1b[1m界\x1b[0mb",
+			feed:   [2]int{1, 12},
+			expect: [2]int{1, 3},
+		},
+		{
 			name:   "simple",
 			input:  "hello world from x/ansi",
 			feed:   [2]int{2, 9},
